@@ -40,7 +40,8 @@ class OrgLevel
     /** Boleh membuka Presensi Tim: akses se-perusahaan, atau level 1-3 yang punya departemen. */
     public static function canViewTeam(Employee $employee): bool
     {
-        return self::seesWholeCompany($employee)
+        return TeamAttendanceScope::customMemberIds($employee) !== null
+            || self::seesWholeCompany($employee)
             || (self::viewerLevel($employee) !== null && $employee->department_id);
     }
 

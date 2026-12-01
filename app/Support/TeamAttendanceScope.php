@@ -25,17 +25,31 @@ class TeamAttendanceScope
         $this->viewer->loadMissing('kpiLevel');
     }
 
-    /** Level 1-3 yang punya departemen (atau manager tanpa level), atau pemegang hr_admin. */
+    /**
+     * Daftar karyawan khusus untuk pelihat ini (config services.team_attendance.custom_views),
+     * atau null bila pelihat mengikuti aturan biasa.
+     *
+     * @return array<int, int>|null
+     */
+    public static function customMemberIds(Employee $viewer): ?array
+    {
+        $ids = config('services.team_attendance.custom_views', [])[$viewer->id] ?? null;
+
+        return $ids ? array_map('intval', $ids) : null;
+    }
+
+    /** Level 1-3 yang punya departemen (atau manager tanpa level), pemegang hr_admin, atau pengecualian. */
     public function allowed(): bool
     {
-        return OrgLevel::seesWholeCompany($this->viewer)
+        return self::customMemberIds($this->viewer) !== null
+            || OrgLevel::seesWholeCompany($this->viewer)
             || (OrgLevel::viewerLevel($this->viewer) !== null && $this->viewer->department_id);
     }
 
     /** Pesan penolakan bila bukan pelihat yang sah, atau null bila boleh. */
     public function denial(): ?string
     {
-        if (OrgLevel::seesWholeCompany($this->viewer)) {
+        if (self::customMemberIds($this->viewer) !== null || OrgLevel::seesWholeCompany($this->viewer)) {
             return null;
         }
 
@@ -54,6 +68,19 @@ class TeamAttendanceScope
      */
     public function members(): Collection
     {
+        // Pengecualian: hanya karyawan yang disebut, tanpa melihat level dan departemen.
+        if (($customIds = self::customMemberIds($this->viewer)) !== null) {
+            return Employee::query()
+                ->whereIn('id', $customIds)
+                ->where('company_id', $this->viewer->company_id)
+                ->where('is_active', true)
+                ->where('id', '!=', $this->viewer->id)
+                ->with(['department:id,name', 'kpiLevel:id,code', ...Employee::scheduleTemplateEagerLoads()])
+                ->orderBy('department_id')
+                ->orderBy('full_name')
+                ->get();
+        }
+
         $wholeCompany = OrgLevel::seesWholeCompany($this->viewer);
         $viewerLevel = $wholeCompany ? 1 : OrgLevel::viewerLevel($this->viewer);
 
@@ -74,6 +101,10 @@ class TeamAttendanceScope
     /** Nama departemen yang tercakup, untuk ditampilkan sebagai konteks. */
     public function departmentNames(): Collection
     {
+        if (self::customMemberIds($this->viewer) !== null) {
+            return $this->members()->map(fn (Employee $m) => $m->department?->name)->filter()->unique()->values();
+        }
+
         if (OrgLevel::seesWholeCompany($this->viewer)) {
             return collect(['Semua departemen']);
         }

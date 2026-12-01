@@ -263,4 +263,22 @@ class ApiTeamAttendanceTest extends TestCase
         $this->assertTrue((new TeamAttendanceScope(Employee::findOrFail(11)))->allowed());
         $this->assertFalse((new TeamAttendanceScope(Employee::findOrFail(13)))->allowed());
     }
+
+    public function test_custom_view_replaces_level_rule(): void
+    {
+        // Leader A (L3) hanya melihat karyawan yang disebut, bukan staf L4 di departemennya.
+        config(['services.team_attendance.custom_views' => [11 => [16], 13 => [11]]]);
+
+        $this->actingAs_(11);
+        $ids = collect($this->getJson('/api/team-attendance')->assertOk()->json('data.members'))->pluck('id')->all();
+        $this->assertSame([16], $ids);
+        $this->getJson('/api/team-attendance/13')->assertForbidden();
+        $this->getJson('/api/team-attendance/16?period='.now()->format('Y-m'))->assertOk();
+
+        // Pengecualian juga membuka akses bagi level yang biasanya tidak boleh (L4).
+        $this->actingAs_(13);
+        $ids = collect($this->getJson('/api/team-attendance')->assertOk()->json('data.members'))->pluck('id')->all();
+        $this->assertSame([11], $ids);
+        $this->assertTrue(\App\Support\OrgLevel::canViewTeam(Employee::findOrFail(13)));
+    }
 }
