@@ -281,4 +281,16 @@ class ApiTeamAttendanceTest extends TestCase
         $this->assertSame([11], $ids);
         $this->assertTrue(\App\Support\OrgLevel::canViewTeam(Employee::findOrFail(13)));
     }
+
+    public function test_custom_view_without_ids_closes_team_attendance(): void
+    {
+        // Leader A (L3) biasanya melihat Staff X; pengecualian kosong menutup aksesnya.
+        config(['services.team_attendance.custom_views' => [11 => []]]);
+
+        $this->actingAs_(11);
+        $this->getJson('/api/team-attendance')->assertForbidden();
+        $this->getJson('/api/team-attendance/13')->assertForbidden();
+        $this->assertFalse((new TeamAttendanceScope(Employee::findOrFail(11)))->allowed());
+        $this->assertFalse(\App\Support\OrgLevel::canViewTeam(Employee::findOrFail(11)));
+    }
 }

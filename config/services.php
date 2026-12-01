@@ -87,12 +87,13 @@ return [
         'hidden_employee_ids' => array_values(array_filter(array_map('intval', explode(',', (string) env('TEAM_ATTENDANCE_HIDDEN_EMPLOYEE_IDS', ''))))),
         // Pengecualian per pelihat: "pelihat:id|id;pelihat:id". Pelihat yang tercantum HANYA
         // melihat karyawan yang disebut, menggantikan aturan level/departemen. Contoh "6:43;43:6".
+        // Tanpa id ("6:") menutup Presensi Tim untuk pelihat itu.
         'custom_views' => collect(explode(';', (string) env('TEAM_ATTENDANCE_CUSTOM_VIEWS', '')))
             ->mapWithKeys(function (string $pair) {
                 [$viewer, $ids] = array_pad(explode(':', $pair, 2), 2, '');
                 $ids = array_values(array_filter(array_map('intval', explode('|', $ids))));
 
-                return (int) $viewer > 0 && $ids ? [(int) $viewer => $ids] : [];
+                return (int) $viewer > 0 ? [(int) $viewer => $ids] : [];
             })
             ->all(),
     ],

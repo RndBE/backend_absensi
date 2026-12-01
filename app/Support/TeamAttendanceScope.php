@@ -27,7 +27,7 @@ class TeamAttendanceScope
 
     /**
      * Daftar karyawan khusus untuk pelihat ini (config services.team_attendance.custom_views),
-     * atau null bila pelihat mengikuti aturan biasa.
+     * atau null bila pelihat mengikuti aturan biasa. Daftar kosong = Presensi Tim ditutup.
      *
      * @return array<int, int>|null
      */
@@ -35,21 +35,23 @@ class TeamAttendanceScope
     {
         $ids = config('services.team_attendance.custom_views', [])[$viewer->id] ?? null;
 
-        return $ids ? array_map('intval', $ids) : null;
+        return is_array($ids) ? array_map('intval', $ids) : null;
     }
 
     /** Level 1-3 yang punya departemen (atau manager tanpa level), pemegang hr_admin, atau pengecualian. */
     public function allowed(): bool
     {
-        return self::customMemberIds($this->viewer) !== null
-            || OrgLevel::seesWholeCompany($this->viewer)
-            || (OrgLevel::viewerLevel($this->viewer) !== null && $this->viewer->department_id);
+        return OrgLevel::canViewTeam($this->viewer);
     }
 
     /** Pesan penolakan bila bukan pelihat yang sah, atau null bila boleh. */
     public function denial(): ?string
     {
-        if (self::customMemberIds($this->viewer) !== null || OrgLevel::seesWholeCompany($this->viewer)) {
+        if (($customIds = self::customMemberIds($this->viewer)) !== null) {
+            return $customIds ? null : 'Presensi Tim tidak tersedia untuk akun Anda.';
+        }
+
+        if (OrgLevel::seesWholeCompany($this->viewer)) {
             return null;
         }
 
