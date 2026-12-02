@@ -438,6 +438,8 @@
     $penaltyModalId = 'payrollPenaltyDetail-'.$detail->id.'-'.$compIndex;
     $penalty = is_array($component['penalty'] ?? null) ? $component['penalty'] : null;
     $penaltyLines = is_array($component['lines'] ?? null) ? $component['lines'] : [];
+    // Denda LHP menyimpan nomor surat tugas per baris; kolomnya hanya muncul bila ada isinya.
+    $showLetterNo = collect($penaltyLines)->contains(fn ($line) => filled($line['surat_tugas_no'] ?? null));
     $penaltyName = \Illuminate\Support\Str::lower((string) ($component['name'] ?? ''));
     $penaltyDetail = (string) ($component['detail'] ?? '');
 
@@ -499,6 +501,9 @@
                         <tr>
                             <th class="bg-gray-50 px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-gray-500">Tanggal</th>
                             <th class="bg-gray-50 px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-gray-500">Keterangan</th>
+                            @if($showLetterNo)
+                            <th class="bg-gray-50 px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-gray-500">No. Surat Tugas</th>
+                            @endif
                             <th class="bg-gray-50 px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-gray-500">Dasar Perhitungan</th>
                             <th class="bg-gray-50 px-3 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-gray-500">Nominal</th>
                         </tr>
@@ -511,6 +516,9 @@
                                 <div class="text-[10px] text-gray-400">{{ $line['day_label'] ?? '' }}</div>
                             </td>
                             <td class="border-t border-gray-100 px-3 py-2 text-[11px] text-gray-600">{{ $line['description'] ?? '-' }}</td>
+                            @if($showLetterNo)
+                            <td class="border-t border-gray-100 px-3 py-2 text-[11px] font-semibold text-gray-700">{{ $line['surat_tugas_no'] ?? '-' }}</td>
+                            @endif
                             <td class="border-t border-gray-100 px-3 py-2 text-[11px] text-gray-600">{{ $line['evidence'] ?? '-' }}</td>
                             <td class="border-t border-gray-100 px-3 py-2 text-right text-[11px] font-semibold tabular-nums text-red-700">Rp {{ number_format($line['amount'] ?? 0, 0, ',', '.') }}</td>
                         </tr>

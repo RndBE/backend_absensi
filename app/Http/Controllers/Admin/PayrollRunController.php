@@ -2186,6 +2186,23 @@ class PayrollRunController extends Controller
 
         $penaltyFrom = config('services.payroll.lhp_late_penalty_from');
 
+        // Nomor surat tugas ikut ditampilkan di rincian denda. Sumbernya surat tugas yang ditautkan
+        // ke anggaran LHP itu; cadangannya nomor yang tersimpan di LHP/anggaran. Server atau skema
+        // yang belum punya kolom/tabelnya tetap menghitung denda seperti biasa.
+        $hasBudget = Schema::hasColumn('travel_reports', 'budget_request_id') && Schema::hasTable('budget_requests');
+        $hasLetterLink = $hasBudget
+            && Schema::hasColumn('budget_requests', 'assignment_letter_id')
+            && Schema::hasTable('assignment_letters');
+        $hasOwnLetterNo = Schema::hasColumn('travel_reports', 'surat_tugas_no');
+
+        $columns = ['id', 'destination_city', 'submission_deadline', 'created_at'];
+        if ($hasBudget) {
+            $columns[] = 'budget_request_id';
+        }
+        if ($hasOwnLetterNo) {
+            $columns[] = 'surat_tugas_no';
+        }
+
         $reports = TravelReport::where('employee_id', $empId)
             ->where('is_late', true)
             ->when(Schema::hasColumn('travel_reports', 'resubmission_of_id'), fn ($query) => $query->whereNull('resubmission_of_id'))
@@ -2199,12 +2216,21 @@ class PayrollRunController extends Controller
                 Carbon::parse($periodEnd)->endOfDay(),
             ])
             ->orderBy('created_at')
-            ->get(['id', 'destination_city', 'submission_deadline', 'created_at']);
+            ->when($hasBudget, fn ($query) => $query->with($hasLetterLink ? ['budgetRequest.assignmentLetter'] : ['budgetRequest']))
+            ->get($columns);
 
-        $lines = $reports->map(function (TravelReport $report) use ($penaltyPerReport) {
+        $lines = $reports->map(function (TravelReport $report) use ($penaltyPerReport, $hasBudget, $hasLetterLink, $hasOwnLetterNo) {
             $submitted = Carbon::parse($report->created_at);
 
+            $letterNumber = collect([
+                $hasLetterLink ? $report->budgetRequest?->assignmentLetter?->number : null,
+                $hasOwnLetterNo ? $report->surat_tugas_no : null,
+                $hasBudget ? $report->budgetRequest?->surat_tugas_no : null,
+            ])->first(fn ($number) => filled($number));
+
             return [
+                'report_id' => $report->id,
+                'surat_tugas_no' => $letterNumber,
                 'date' => $submitted->toDateString(),
                 'date_label' => $submitted->translatedFormat('d M Y'),
                 'day_label' => $submitted->translatedFormat('l'),
