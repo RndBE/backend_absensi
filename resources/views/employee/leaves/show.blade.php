@@ -69,6 +69,39 @@
         </section>
     @endif
 
+    @if(! empty($approvalSteps))
+        <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+            <h2 class="text-[15px] font-black text-gray-900">Alur Persetujuan</h2>
+            <ol class="mt-3 space-y-3">
+                @foreach($approvalSteps as $step)
+                    @php
+                        [$icon, $iconColor] = match ($step['status']) {
+                            'approved' => ['check_circle', 'text-emerald-600'],
+                            'rejected' => ['cancel', 'text-red-600'],
+                            'pending' => ['schedule', 'text-amber-600'],
+                            default => ['radio_button_unchecked', 'text-gray-300'],
+                        };
+                        $statusLabel = match ($step['status']) {
+                            'approved' => 'Disetujui',
+                            'rejected' => 'Ditolak',
+                            'pending' => 'Menunggu persetujuan',
+                            default => 'Belum sampai',
+                        };
+                    @endphp
+                    <li class="flex items-start gap-3">
+                        <span class="material-symbols-outlined text-[20px] {{ $iconColor }}">{{ $icon }}</span>
+                        <div class="text-[13px] text-gray-700">
+                            <span class="font-bold">{{ $step['approver']?->full_name ?? '-' }}</span>
+                            @if($step['approver']?->position)<span class="text-gray-500"> · {{ $step['approver']->position }}</span>@endif
+                            @if($step['is_hr'])<span class="ml-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10.5px] font-bold text-gray-600">HR</span>@endif
+                            <div class="text-[11px] text-gray-400 mt-0.5">{{ $statusLabel }}@if($step['acted_at']) · {{ $step['acted_at']->format('d M Y H:i') }}@endif</div>
+                        </div>
+                    </li>
+                @endforeach
+            </ol>
+        </section>
+    @endif
+
     @if($leave->approvalLogs->isNotEmpty())
         <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
             <h2 class="text-[15px] font-black text-gray-900">Riwayat Approval</h2>

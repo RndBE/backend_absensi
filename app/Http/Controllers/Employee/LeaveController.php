@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Support\LeaveApprovalChain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -111,7 +112,7 @@ class LeaveController extends Controller
             'employee_id' => $employee->id,
             'status' => 'pending',
             'current_step' => 1,
-        ]);
+        ] + LeaveApprovalChain::newRequestAttributes($employee->id, $leaveType));
 
         if ($attachment) {
             $leave->attachments()->create([
@@ -224,7 +225,8 @@ class LeaveController extends Controller
             }
         }
 
-        $leave->update($validated);
+        // Jenis cuti bisa diganti saat pending, jadi chain-nya dihitung ulang (masih step 1).
+        $leave->update($validated + LeaveApprovalChain::updateAttributes($employee->id, $leaveType, $leave->created_at));
 
         if ($attachment) {
             // Ganti lampiran: hapus yang lama, simpan yang baru.
@@ -263,6 +265,7 @@ class LeaveController extends Controller
         return view('employee.leaves.show', [
             'employee' => $employee,
             'leave' => $leave,
+            'approvalSteps' => LeaveApprovalChain::timeline($leave),
         ]);
     }
 

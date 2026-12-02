@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Support\LeaveApprovalChain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 class EmployeeApprover extends Model
 {
     protected $fillable = [
-        'employee_id', 'request_type', 'step_order', 'approver_id',
+        'employee_id', 'request_type', 'step_order', 'approver_id', 'is_custom',
     ];
 
     public function employee(): BelongsTo
@@ -57,25 +59,108 @@ class EmployeeApprover extends Model
     }
 
     /**
-     * Save a full chain (replace all steps for employee + type).
+     * Chain yang dipakai sebuah pengajuan. Hanya pengajuan cuti yang bisa punya chain lain dari
+     * tipe dasarnya (Cuti Tahunan memakai 'leave_annual'); tipe lain dikembalikan apa adanya.
      */
-    public static function saveChain(int $employeeId, string $requestType, array $approverIds): void
+    public static function typeFor(Model $item, string $requestType): string
     {
-        // Delete existing
+        if ($requestType === 'leave' && $item instanceof LeaveRequest) {
+            return LeaveApprovalChain::typeFor($item);
+        }
+
+        return $requestType;
+    }
+
+    /**
+     * Tipe chain yang perlu dibaca untuk daftar pengajuan satu jenis. Cuti membaca dua chain
+     * karena tiap pengajuan membawa pilihannya sendiri.
+     *
+     * @return array<int, string>
+     */
+    public static function typesFor(string $requestType): array
+    {
+        return $requestType === 'leave'
+            ? ['leave', LeaveApprovalChain::TYPE_ANNUAL]
+            : [$requestType];
+    }
+
+    /**
+     * Save a full chain (replace all steps for employee + type).
+     *
+     * - Menyimpan chain 'leave' (tab Izin) menyusun ulang chain Cuti Tahunan orang itu.
+     * - Menyimpan chain 'leave_annual' dari form admin hanya menulis bila isinya berubah, dan
+     *   menandainya disusun tangan (is_custom); daftar kosong mengembalikannya ke otomatis.
+     *   Penyusunan otomatis memanggil ini dengan $custom = false.
+     */
+    public static function saveChain(int $employeeId, string $requestType, array $approverIds, ?bool $custom = null): void
+    {
+        $approverIds = array_values(array_filter($approverIds));
+
+        if ($requestType === LeaveApprovalChain::TYPE_ANNUAL) {
+            static::saveAnnualChain($employeeId, $approverIds, $custom);
+
+            return;
+        }
+
+        DB::transaction(function () use ($employeeId, $requestType, $approverIds) {
+            static::replaceRows($employeeId, $requestType, $approverIds, false);
+        });
+
+        if ($requestType === 'leave') {
+            LeaveApprovalChain::syncEmployee($employeeId);
+        }
+    }
+
+    private static function saveAnnualChain(int $employeeId, array $approverIds, ?bool $custom): void
+    {
+        $current = static::where('employee_id', $employeeId)
+            ->where('request_type', LeaveApprovalChain::TYPE_ANNUAL)
+            ->orderBy('step_order')
+            ->pluck('approver_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $new = array_map('intval', $approverIds);
+
+        if ($custom === false) {
+            // Penyusunan otomatis: tulis hanya bila berubah, penanda "tangan" dilepas.
+            if ($new !== $current || LeaveApprovalChain::isCustom($employeeId)) {
+                DB::transaction(fn () => static::replaceRows($employeeId, LeaveApprovalChain::TYPE_ANNUAL, $new, false));
+            }
+
+            return;
+        }
+
+        if ($new === $current) {
+            return;
+        }
+
+        if ($new === []) {
+            // Dikosongkan admin = kembali ke otomatis.
+            DB::transaction(fn () => static::replaceRows($employeeId, LeaveApprovalChain::TYPE_ANNUAL, [], false));
+            LeaveApprovalChain::syncEmployee($employeeId);
+
+            return;
+        }
+
+        DB::transaction(fn () => static::replaceRows($employeeId, LeaveApprovalChain::TYPE_ANNUAL, $new, true));
+    }
+
+    private static function replaceRows(int $employeeId, string $requestType, array $approverIds, bool $custom): void
+    {
         static::where('employee_id', $employeeId)
             ->where('request_type', $requestType)
             ->delete();
 
-        // Insert new
+        $withFlag = $requestType === LeaveApprovalChain::TYPE_ANNUAL && LeaveApprovalChain::hasCustomColumn();
+
         foreach ($approverIds as $index => $approverId) {
-            if ($approverId) {
-                static::create([
-                    'employee_id' => $employeeId,
-                    'request_type' => $requestType,
-                    'step_order' => $index + 1,
-                    'approver_id' => $approverId,
-                ]);
-            }
+            static::create([
+                'employee_id' => $employeeId,
+                'request_type' => $requestType,
+                'step_order' => $index + 1,
+                'approver_id' => $approverId,
+            ] + ($withFlag ? ['is_custom' => $custom] : []));
         }
     }
 }

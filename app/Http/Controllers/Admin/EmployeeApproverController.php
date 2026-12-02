@@ -11,12 +11,19 @@ use Illuminate\Validation\Rule;
 
 class EmployeeApproverController extends Controller
 {
+    /**
+     * Cuti Tahunan (leave_annual) diproses SEBELUM Izin (leave): menyimpan chain Izin menyusun
+     * ulang chain Cuti Tahunan otomatis, jadi isian Cuti Tahunan di form (yang mungkin belum
+     * berubah) harus dibandingkan dengan isi lamanya dulu, bukan dengan hasil penyusunan ulang.
+     */
+    private const TYPES = ['leave_annual', 'leave', 'overtime', 'attendance', 'budget', 'travel_report', 'lpj'];
+
     public function index($employeeId)
     {
         $admin = Employee::find(session('admin_id'));
 
         $chains = [];
-        foreach (['leave', 'overtime', 'attendance', 'budget', 'travel_report', 'lpj'] as $type) {
+        foreach (self::TYPES as $type) {
             $chains[$type] = EmployeeApprover::getChain($employeeId, $type);
         }
 
@@ -35,26 +42,18 @@ class EmployeeApproverController extends Controller
                 ->where('company_id', $admin->company_id)
                 ->where('is_active', true));
 
-        $validated = $request->validate([
-            'chains' => 'required|array',
-            'chains.leave' => 'nullable|array',
-            'chains.leave.*' => ['integer', $validApprover],
-            'chains.overtime' => 'nullable|array',
-            'chains.overtime.*' => ['integer', $validApprover],
-            'chains.attendance' => 'nullable|array',
-            'chains.attendance.*' => ['integer', $validApprover],
-            'chains.budget' => 'nullable|array',
-            'chains.budget.*' => ['integer', $validApprover],
-            'chains.travel_report' => 'nullable|array',
-            'chains.travel_report.*' => ['integer', $validApprover],
-            'chains.lpj' => 'nullable|array',
-            'chains.lpj.*' => ['integer', $validApprover],
-        ]);
+        $rules = ['chains' => 'required|array'];
+        foreach (self::TYPES as $type) {
+            $rules["chains.{$type}"] = 'nullable|array';
+            $rules["chains.{$type}.*"] = ['integer', $validApprover];
+        }
+
+        $validated = $request->validate($rules);
 
         $employee = Employee::where('company_id', $admin->company_id)->findOrFail($employeeId);
         $chains = $validated['chains'];
 
-        foreach (['leave', 'overtime', 'attendance', 'budget', 'travel_report', 'lpj'] as $type) {
+        foreach (self::TYPES as $type) {
             $approverIds = $chains[$type] ?? [];
             EmployeeApprover::saveChain($employee->id, $type, $approverIds);
         }

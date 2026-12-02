@@ -104,7 +104,8 @@ class EmployeeIndexViewTest extends TestCase
         $controller = file_get_contents(app_path('Http/Controllers/Admin/EmployeeController.php'));
 
         $this->assertStringContainsString("'travel_report' => 'LHP'", $view);
-        $this->assertStringContainsString("private const APPROVAL_REQUEST_TYPES = ['leave', 'overtime', 'attendance', 'budget', 'travel_report', 'lpj'];", $controller);
+        $this->assertStringContainsString("'leave_annual' => 'Cuti', 'leave' => 'Izin'", $view);
+        $this->assertStringContainsString("private const APPROVAL_REQUEST_TYPES = ['leave_annual', 'leave', 'overtime', 'attendance', 'budget', 'travel_report', 'lpj'];", $controller);
         $this->assertStringContainsString('foreach (self::APPROVAL_REQUEST_TYPES as $type)', $controller);
         $this->assertStringNotContainsString("foreach (['leave', 'overtime', 'attendance'] as \$type)", $controller);
     }

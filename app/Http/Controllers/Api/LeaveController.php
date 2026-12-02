@@ -10,6 +10,7 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Notification;
 use App\Services\FcmService;
+use App\Support\LeaveApprovalChain;
 use App\Support\LeaveQuota;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -233,7 +234,7 @@ class LeaveController extends Controller
             'delegate_to' => $request->delegate_to,
             'status' => 'pending',
             'current_step' => 1,
-        ]);
+        ] + LeaveApprovalChain::newRequestAttributes($request->user()->id, $leaveType));
 
         if ($request->hasFile('attachments')) {
             foreach ($request->file('attachments') as $file) {
@@ -247,7 +248,7 @@ class LeaveController extends Controller
         }
 
         // Notify step 1 approver from employee_approvers table
-        $firstApprover = EmployeeApprover::getApproverAt($request->user()->id, 'leave', 1);
+        $firstApprover = EmployeeApprover::getApproverAt($request->user()->id, LeaveApprovalChain::typeFor($leaveRequest), 1);
         if ($firstApprover) {
             Notification::create([
                 'employee_id' => $firstApprover->id,
@@ -291,33 +292,19 @@ class LeaveController extends Controller
             return response()->json(['success' => true, 'data' => $this->delegateView($leaveRequest)]);
         }
 
-        // Build approval chain from employee_approvers table
+        // Alur persetujuan: chain yang dibawa pengajuan ini (Izin, atau Cuti Tahunan dengan HR).
         $approvalSteps = [];
-        $chain = EmployeeApprover::getChain($leaveRequest->employee_id, 'leave');
 
-        foreach ($chain as $step) {
-            $log = $leaveRequest->approvalLogs->where('step_order', $step->step_order)->first();
-
-            if ($log) {
-                $stepStatus = $log->action;
-            } elseif ($leaveRequest->status === 'approved') {
-                $stepStatus = 'approved';
-            } elseif ($leaveRequest->status === 'rejected') {
-                $stepStatus = $step->step_order <= $leaveRequest->current_step ? 'rejected' : 'waiting';
-            } elseif ($leaveRequest->current_step == $step->step_order) {
-                $stepStatus = 'pending';
-            } else {
-                $stepStatus = 'waiting';
-            }
-
+        foreach (LeaveApprovalChain::timeline($leaveRequest) as $step) {
             $approvalSteps[] = [
-                'step' => $step->step_order,
-                'approver_id' => $step->approver->id,
-                'approver_name' => $step->approver->full_name,
-                'approver_position' => $step->approver->position,
-                'status' => $stepStatus,
-                'notes' => $log?->notes,
-                'approved_at' => $log?->created_at?->toDateTimeString(),
+                'step' => $step['step'],
+                'approver_id' => $step['approver']->id,
+                'approver_name' => $step['approver']->full_name,
+                'approver_position' => $step['approver']->position,
+                'is_hr' => $step['is_hr'],
+                'status' => $step['status'],
+                'notes' => $step['notes'],
+                'approved_at' => $step['acted_at']?->toDateTimeString(),
             ];
         }
 

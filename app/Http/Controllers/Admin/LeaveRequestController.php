@@ -10,6 +10,7 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Notification;
 use App\Services\FcmService;
+use App\Support\LeaveApprovalChain;
 use App\Support\LeaveQuota;
 use Illuminate\Http\Request;
 
@@ -137,7 +138,7 @@ class LeaveRequestController extends Controller
                 'delegate_to' => $request->delegate_to,
                 'status' => 'approved',
                 'current_step' => 0,
-            ]);
+            ] + LeaveApprovalChain::newRequestAttributes($employee->id, $leaveType));
 
             // Kurangi saldo untuk jenis berkuota (Cuti Tahunan & WFH). WFH tidak minus.
             LeaveQuota::deduct($leave);
@@ -156,9 +157,9 @@ class LeaveRequestController extends Controller
             'delegate_to' => $request->delegate_to,
             'status' => 'pending',
             'current_step' => 1,
-        ]);
+        ] + LeaveApprovalChain::newRequestAttributes($employee->id, $leaveType));
 
-        $approver = $this->getApproverAtStep($employee, 1);
+        $approver = $this->getApproverAtStep($employee, 1, LeaveApprovalChain::typeFor($leave));
         if ($approver) {
             Notification::create([
                 'employee_id' => $approver->id,
@@ -193,7 +194,7 @@ class LeaveRequestController extends Controller
           ->findOrFail($id);
 
         // Build the approval chain for this employee
-        $chain = $this->buildApprovalChain($leave->employee);
+        $chain = $this->buildApprovalChain($leave);
 
         return view('admin.leaves.show', compact('leave', 'chain'));
     }
@@ -212,14 +213,14 @@ class LeaveRequestController extends Controller
         return redirect()->route('admin.leaves.index')->with('success', 'Pengajuan cuti berhasil dihapus.');
     }
 
-    private function getApproverAtStep(Employee $employee, int $step): ?Employee
+    private function getApproverAtStep(Employee $employee, int $step, string $chainType = 'leave'): ?Employee
     {
-        return EmployeeApprover::getApproverAt($employee->id, 'leave', $step);
+        return EmployeeApprover::getApproverAt($employee->id, $chainType, $step);
     }
 
-    private function buildApprovalChain(Employee $employee): array
+    private function buildApprovalChain(LeaveRequest $leave): array
     {
-        return EmployeeApprover::getChain($employee->id, 'leave')
+        return EmployeeApprover::getChain($leave->employee_id, LeaveApprovalChain::typeFor($leave))
             ->map(fn (EmployeeApprover $step) => [
                 'step' => $step->step_order,
                 'employee' => $step->approver,

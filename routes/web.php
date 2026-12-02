@@ -367,6 +367,9 @@ Route::prefix('admin')->name('admin.')->middleware([
     // Approval Rules (Recap Dashboard)
     Route::get('/approval-rules', [ApprovalRuleController::class, 'index'])->name('approval-rules.index');
     Route::post('/approval-rules/bulk-assign', [ApprovalRuleController::class, 'bulkAssign'])->name('approval-rules.bulk-assign');
+    Route::post('/approval-rules/annual-leave', [ApprovalRuleController::class, 'saveAnnualLeave'])->name('approval-rules.annual-leave.save');
+    Route::post('/approval-rules/annual-leave/resync', [ApprovalRuleController::class, 'resyncAnnualLeave'])->name('approval-rules.annual-leave.resync');
+    Route::post('/approval-rules/annual-leave/{employee}/reset', [ApprovalRuleController::class, 'resetAnnualLeave'])->name('approval-rules.annual-leave.reset');
 
     // Surat Tugas
     Route::get('/assignment-letters', [AssignmentLetterController::class, 'index'])->name('assignment-letters.index');

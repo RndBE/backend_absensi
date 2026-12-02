@@ -304,7 +304,7 @@
     <div class="p-5">
         <form action="{{ route('admin.employees.approvers.store', $employee->id) }}" method="POST" id="approvalForm">
             @csrf
-            @php $types = ['leave' => 'Cuti', 'overtime' => 'Lembur', 'attendance' => 'Presensi', 'budget' => 'Anggaran', 'travel_report' => 'LHP', 'lpj' => 'LPJ']; @endphp
+            @php $types = ['leave_annual' => 'Cuti', 'leave' => 'Izin', 'overtime' => 'Lembur', 'attendance' => 'Presensi', 'budget' => 'Anggaran', 'travel_report' => 'LHP', 'lpj' => 'LPJ']; @endphp
 
             <div class="flex gap-0 border-b-2 border-gray-200 mb-5">
                 @foreach($types as $tKey => $tLabel)
@@ -319,6 +319,11 @@
 
             @foreach($types as $tKey => $tLabel)
             <div class="approval-panel" id="panel-{{ $tKey }}" style="display: none;">
+                @if($tKey === 'leave_annual')
+                    <p class="text-[12px] text-gray-500 mb-3">Chain Cuti Tahunan. Terisi otomatis dari tab Izin, lalu HR disisipkan sebelum direktur (diatur di Pengaturan Approval). Ubah isinya untuk menyusun sendiri, kosongkan semua step untuk kembali ke otomatis.</p>
+                @elseif($tKey === 'leave')
+                    <p class="text-[12px] text-gray-500 mb-3">Chain untuk Sakit, Izin, WFH, dan cuti khusus lain. Juga dasar chain Cuti Tahunan dan atasan pada paraf surat tugas.</p>
+                @endif
                 <div id="chain-{{ $tKey }}" class="space-y-2 mb-4">
                     @if(isset($approvalChains[$tKey]) && $approvalChains[$tKey]->count())
                         @foreach($approvalChains[$tKey] as $i => $chain)
@@ -426,7 +431,7 @@ document.querySelectorAll('.step-row select').forEach(s => {
     s.addEventListener('change', () => updateFlow(type));
 });
 
-switchApprovalTab('leave');
+switchApprovalTab('leave_annual');
 </script>
 @endpush
 

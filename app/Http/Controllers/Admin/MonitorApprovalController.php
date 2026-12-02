@@ -71,7 +71,7 @@ class MonitorApprovalController extends Controller
             }
 
             $query->orderBy('created_at', 'desc')->each(function ($item) use (&$allRequests, $typeKey, $meta) {
-                $chain = EmployeeApprover::getChain($item->employee_id, $meta['request_type']);
+                $chain = EmployeeApprover::getChain($item->employee_id, EmployeeApprover::typeFor($item, $meta['request_type']));
 
                 $allRequests->push([
                     'type' => $typeKey,

@@ -39,6 +39,57 @@
             @endforeach
         </div>
 
+        @if($annual)
+        {{-- Cuti Tahunan: langkah HR otomatis --}}
+        <div class="mb-5 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <h4 class="text-[14px] font-bold text-gray-900">Alur Cuti Tahunan</h4>
+                    <p class="mt-0.5 text-[12px] text-gray-500">Terisi otomatis dari tab Izin, lalu langkah HR disisipkan setelah L3/L2 dan sebelum direktur (Lv1). Jenis cuti lain memakai tab Izin. Chain bisa diubah per karyawan lewat tombol Edit.</p>
+                </div>
+                <form action="{{ route('admin.approval-rules.annual-leave.resync') }}" method="POST">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold text-indigo-600 bg-white border border-indigo-200 rounded-lg hover:bg-indigo-50 cursor-pointer">
+                        <span class="material-symbols-outlined text-[14px]">sync</span> Isi ulang dari Izin
+                    </button>
+                </form>
+            </div>
+
+            @if($annual['hrProblem'])
+                <div class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
+                    <span class="material-symbols-outlined text-[16px]">warning</span>
+                    <span>Approver HR yang tersimpan sudah nonaktif atau tidak ditemukan, jadi langkah HR dilewati. Pilih approver HR yang baru lalu simpan.</span>
+                </div>
+            @endif
+
+            <form action="{{ route('admin.approval-rules.annual-leave.save') }}" method="POST" class="mt-3">
+                @csrf
+                <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    <div>
+                        <label class="block text-[12px] text-gray-500 mb-1">Approver HR</label>
+                        <select name="hr_approver_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-[13px] outline-none focus:border-indigo-500">
+                            <option value="">Pilih approver HR</option>
+                            @foreach($employees->sortBy('job_level') as $emp)
+                                <option value="{{ $emp->id }}" @selected((int) old('hr_approver_id', $annual['hrApproverId']) === $emp->id)>Lv{{ $emp->job_level ?? '?' }} — {{ $emp->full_name }} ({{ $emp->position ?? '-' }})</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[12px] text-gray-500 mb-1">Berlaku untuk pengajuan mulai</label>
+                        <input type="date" name="start_date" value="{{ old('start_date', $annual['startDate']) }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-[13px] outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+                <div class="mt-3 flex items-center justify-between gap-3">
+                    <label class="flex items-center gap-2 text-[13px] font-semibold text-gray-700">
+                        <input type="checkbox" name="enabled" value="1" @checked(old('enabled', $annual['switchedOn'])) class="accent-indigo-600 w-4 h-4"> Aktif
+                    </label>
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[13px] font-semibold text-white bg-gradient-to-br from-indigo-600 to-indigo-400 rounded-lg cursor-pointer">Simpan</button>
+                </div>
+                <p class="mt-2 text-[11.5px] text-gray-400">Pengajuan yang dibuat sebelum tanggal ini, atau yang sudah berjalan, tetap memakai chain Izin. Bila tanggal dikosongkan, aturan berlaku mulai sekarang.</p>
+            </form>
+        </div>
+        @endif
+
         {{-- Employee approval table --}}
         <div class="overflow-x-auto">
             <table class="w-full text-[13px]">
@@ -47,6 +98,7 @@
                         <th class="pb-3 pr-3">Karyawan</th>
                         <th class="pb-3 pr-3">Departemen</th>
                         <th class="pb-3 pr-3">Approval Chain ({{ $types[$activeType] }})</th>
+                        @if($annual)<th class="pb-3 pr-3">Asal</th>@endif
                         <th class="pb-3 w-20 text-center">Aksi</th>
                     </tr>
                 </thead>
@@ -77,9 +129,10 @@
                                         @if(!$loop->first)
                                             <span class="text-gray-300 text-[11px]">→</span>
                                         @endif
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-600">
-                                            <span class="w-4 h-4 rounded-full bg-indigo-500 text-white flex items-center justify-center text-[9px]">{{ $step->step_order }}</span>
-                                            {{ $step->approver?->full_name ?? '?' }}
+                                        @php $isHrStep = $annual && $annual['hrApproverId'] && (int) $step->approver_id === (int) $annual['hrApproverId']; @endphp
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $isHrStep ? 'bg-amber-50 text-amber-700' : 'bg-indigo-50 text-indigo-600' }}">
+                                            <span class="w-4 h-4 rounded-full {{ $isHrStep ? 'bg-amber-500' : 'bg-indigo-500' }} text-white flex items-center justify-center text-[9px]">{{ $step->step_order }}</span>
+                                            {{ $step->approver?->full_name ?? '?' }}@if($isHrStep) (HR)@endif
                                         </span>
                                     @endforeach
                                     <span class="text-gray-300 text-[11px]">→</span>
@@ -91,6 +144,21 @@
                                 </span>
                             @endif
                         </td>
+                        @if($annual)
+                        <td class="py-3 pr-3 whitespace-nowrap">
+                            @if(in_array($emp->id, $annual['customIds'], true))
+                                <span class="text-[12px] font-semibold text-amber-600">Diubah manual</span>
+                                <form action="{{ route('admin.approval-rules.annual-leave.reset', $emp->id) }}" method="POST" class="inline">
+                                    @csrf
+                                    <button type="submit" class="ml-1 text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer">Kembalikan otomatis</button>
+                                </form>
+                            @elseif($chain->count())
+                                <span class="text-[12px] text-gray-500">Otomatis</span>
+                            @else
+                                <span class="text-[12px] text-gray-300">-</span>
+                            @endif
+                        </td>
+                        @endif
                         <td class="py-3 text-center">
                             <a href="{{ route('admin.employees.edit', $emp->id) }}#approvalSection"
                                class="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition-all cursor-pointer">
@@ -157,9 +225,12 @@
                     </div>
 
                     <label class="block text-[13px] font-bold text-gray-700 mb-2">3. Terapkan untuk Tipe</label>
-                    <div class="flex gap-3 mb-5">
+                    <div class="flex flex-wrap gap-3 mb-2">
                         <label class="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
-                            <input type="checkbox" name="apply_types[]" value="leave" checked class="accent-indigo-600 w-4 h-4"> <span class="text-[13px]">Cuti</span>
+                            <input type="checkbox" name="apply_types[]" value="leave" checked class="accent-indigo-600 w-4 h-4"> <span class="text-[13px]">Izin</span>
+                        </label>
+                        <label class="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer" title="Biarkan tidak dicentang agar chain Cuti Tahunan disusun otomatis dari Izin">
+                            <input type="checkbox" name="apply_types[]" value="leave_annual" class="accent-indigo-600 w-4 h-4"> <span class="text-[13px]">Cuti (disusun manual)</span>
                         </label>
                         <label class="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
                             <input type="checkbox" name="apply_types[]" value="overtime" checked class="accent-indigo-600 w-4 h-4"> <span class="text-[13px]">Lembur</span>
@@ -177,6 +248,7 @@
                             <input type="checkbox" name="apply_types[]" value="lpj" checked class="accent-indigo-600 w-4 h-4"> <span class="text-[13px]">LPJ</span>
                         </label>
                     </div>
+                    <p class="text-[11.5px] text-gray-400 mb-5">Chain Cuti Tahunan ikut tersusun otomatis dari Izin (HR disisipkan). Centang "Cuti (disusun manual)" hanya bila chain Cuti Tahunan harus persis sama dengan chain di atas, tanpa langkah HR otomatis.</p>
 
                     <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2.5 text-[13px] font-semibold text-white bg-gradient-to-br from-indigo-600 to-indigo-400 rounded-lg shadow-sm hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
                         <span class="material-symbols-outlined text-[14px] align-text-bottom">bolt</span> Terapkan ke Semua yang Dipilih

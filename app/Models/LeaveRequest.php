@@ -13,7 +13,7 @@ class LeaveRequest extends Model
 {
     protected $fillable = [
         'employee_id', 'leave_type_id', 'start_date', 'end_date',
-        'total_days', 'reason', 'delegate_to', 'status', 'current_step',
+        'total_days', 'reason', 'delegate_to', 'status', 'current_step', 'approval_type',
     ];
 
     protected static function booted(): void

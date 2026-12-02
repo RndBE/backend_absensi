@@ -315,7 +315,7 @@
                     </h3>
                 </div>
                 <div class="p-5 space-y-4">
-                    @foreach(['leave' => 'Cuti', 'overtime' => 'Lembur', 'attendance' => 'Presensi', 'budget' => 'Anggaran', 'travel_report' => 'LHP'] as $type => $label)
+                    @foreach(['leave_annual' => 'Cuti', 'leave' => 'Izin', 'overtime' => 'Lembur', 'attendance' => 'Presensi', 'budget' => 'Anggaran', 'travel_report' => 'LHP'] as $type => $label)
                         <div>
                             <div class="text-[12px] font-bold text-gray-500 uppercase tracking-wider mb-2">{{ $label }}</div>
                             @php $chain = $approvalChains[$type] ?? collect(); @endphp

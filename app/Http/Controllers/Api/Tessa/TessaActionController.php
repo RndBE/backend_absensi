@@ -499,6 +499,15 @@ class TessaActionController extends Controller
             $attributes['reason'] = $this->tagViaTessa(['reason' => $data['reason']], 'leave')['reason'];
         }
 
+        // Jenis cuti diganti -> chain Izin/Cuti Tahunan dihitung ulang (masih pending, step 1).
+        if (! empty($attributes['leave_type_id'])) {
+            $attributes += \App\Support\LeaveApprovalChain::updateAttributes(
+                (int) $item->employee_id,
+                \App\Models\LeaveType::find($attributes['leave_type_id']),
+                $item->created_at
+            );
+        }
+
         return $attributes;
     }
 

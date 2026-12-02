@@ -18,6 +18,7 @@ use App\Models\OvertimeRequest;
 use App\Services\FcmService;
 use App\Support\LeaveQuota;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class ApprovalController extends Controller
 {
@@ -113,10 +114,10 @@ class ApprovalController extends Controller
         }
 
         $chains = EmployeeApprover::whereIn('employee_id', $items->pluck('employee_id')->unique()->all())
-            ->where('request_type', $requestType)
+            ->whereIn('request_type', EmployeeApprover::typesFor($requestType))
             ->orderBy('step_order')
             ->get()
-            ->groupBy('employee_id');
+            ->groupBy(fn ($step) => $step->employee_id.'-'.$step->request_type);
 
         $approvers = Employee::whereIn('id', $chains->flatten()->pluck('approver_id')->unique()->all())
             ->get(['id', 'full_name', 'position'])
@@ -124,7 +125,7 @@ class ApprovalController extends Controller
 
         $map = [];
         foreach ($items as $item) {
-            $chain = $chains->get($item->employee_id) ?? collect();
+            $chain = $chains->get($item->employee_id.'-'.EmployeeApprover::typeFor($item, $requestType)) ?? collect();
             $step = (int) ($item->current_step ?? 1);
             $record = $chain->firstWhere('step_order', $step);
             $approver = $record ? $approvers->get($record->approver_id) : null;
@@ -156,7 +157,7 @@ class ApprovalController extends Controller
             }
         } elseif ($admin->role !== 'superadmin') {
             // Other types: follow approver chain from employee_approvers
-            $requestType = $this->modelToRequestType($modelClass);
+            $requestType = EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass));
             $expectedApprover = $this->getApproverAtStep($item->employee, $item->current_step, $requestType);
             if (!$expectedApprover || $expectedApprover->id !== $admin->id) {
                 return back()->with('error', 'Anda bukan approver untuk step ini.');
@@ -169,7 +170,7 @@ class ApprovalController extends Controller
             $admin,
             $type === 'data-change'
                 ? null
-                : $this->getApproverAtStep($item->employee, $item->current_step, $this->modelToRequestType($modelClass))
+                : $this->getApproverAtStep($item->employee, $item->current_step, EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass)))
         );
 
         // Log the approval
@@ -213,7 +214,7 @@ class ApprovalController extends Controller
         }
 
         // Check: is there a next approver in the chain?
-        $requestType = $this->modelToRequestType($modelClass);
+        $requestType = EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass));
         $nextApprover = $this->getApproverAtStep($item->employee, $item->current_step + 1, $requestType);
 
         if ($nextApprover) {
@@ -292,7 +293,7 @@ class ApprovalController extends Controller
                 return back()->with('error', 'Hanya superadmin yang dapat menolak perubahan data.');
             }
         } elseif ($admin->role !== 'superadmin') {
-            $requestType = $this->modelToRequestType($modelClass);
+            $requestType = EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass));
             $expectedApprover = $this->getApproverAtStep($item->employee, $item->current_step, $requestType);
             if (!$expectedApprover || $expectedApprover->id !== $admin->id) {
                 return back()->with('error', 'Anda bukan approver untuk step ini.');
@@ -305,7 +306,7 @@ class ApprovalController extends Controller
             $admin,
             $type === 'data-change'
                 ? null
-                : $this->getApproverAtStep($item->employee, $item->current_step, $this->modelToRequestType($modelClass))
+                : $this->getApproverAtStep($item->employee, $item->current_step, EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass)))
         );
 
         $item->update(['status' => 'rejected']);
@@ -399,13 +400,20 @@ class ApprovalController extends Controller
         $requestType = $this->modelToRequestType($modelClass);
         $table = (new $modelClass)->getTable();
 
+        // Cuti membawa pilihan chain-nya sendiri (kolom approval_type, NULL = 'leave').
+        $perItemChain = $modelClass === LeaveRequest::class && Schema::hasColumn($table, 'approval_type');
+
         return $modelClass::whereIn('status', ['pending', 'in_review'])
             ->whereExists(fn ($q) => $q
                 ->selectRaw('1')
                 ->from('employee_approvers')
                 ->whereColumn('employee_approvers.employee_id', "{$table}.employee_id")
                 ->whereColumn('employee_approvers.step_order', "{$table}.current_step")
-                ->where('employee_approvers.request_type', $requestType)
+                ->when(
+                    $perItemChain,
+                    fn ($query) => $query->whereRaw("employee_approvers.request_type = COALESCE({$table}.approval_type, ?)", [$requestType]),
+                    fn ($query) => $query->where('employee_approvers.request_type', $requestType)
+                )
                 ->where('employee_approvers.approver_id', $admin->id));
     }
 

@@ -102,7 +102,7 @@ class ApprovalController extends Controller
             $items = $query->orderBy('created_at', 'desc')->get();
 
             foreach ($items as $item) {
-                $requestType = $this->modelToRequestType($modelClass);
+                $requestType = EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass));
                 $totalSteps = EmployeeApprover::totalSteps($item->employee_id, $requestType);
                 $currentStep = $item->current_step ?? 1;
 
@@ -195,7 +195,7 @@ class ApprovalController extends Controller
 
         $requestType = $this->modelToRequestType($modelClass);
         $employeeSteps = EmployeeApprover::where('approver_id', $me->id)
-            ->where('request_type', $requestType)
+            ->whereIn('request_type', EmployeeApprover::typesFor($requestType))
             ->get()
             ->groupBy('employee_id');
 
@@ -206,8 +206,11 @@ class ApprovalController extends Controller
         foreach ($items as $item) {
             if (isset($employeeSteps[$item->employee_id])) {
                 $steps = $employeeSteps[$item->employee_id];
+                // Cuti membawa pilihan chain-nya sendiri (Izin atau Cuti Tahunan).
+                $chainType = EmployeeApprover::typeFor($item, $requestType);
                 foreach ($steps as $stepRecord) {
-                    if ((int) $stepRecord->step_order === (int) ($item->current_step ?? 1)) {
+                    if ($stepRecord->request_type === $chainType
+                        && (int) $stepRecord->step_order === (int) ($item->current_step ?? 1)) {
                         $myIds[] = $item->id;
                         break;
                     }
@@ -280,7 +283,7 @@ class ApprovalController extends Controller
         }
 
         $currentStep = $item->current_step ?? 1;
-        $requestType = $this->modelToRequestType($modelClass);
+        $requestType = EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass));
 
         if ($modelClass !== DataChangeRequest::class && $request->user()->role !== 'superadmin') {
             $expectedApprover = EmployeeApprover::getApproverAt($item->employee_id, $requestType, $currentStep);
@@ -416,7 +419,7 @@ class ApprovalController extends Controller
         }
 
         $currentStep = $item->current_step ?? 1;
-        $requestType = $this->modelToRequestType($modelClass);
+        $requestType = EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass));
 
         if ($modelClass !== DataChangeRequest::class && $request->user()->role !== 'superadmin') {
             $expectedApprover = EmployeeApprover::getApproverAt($item->employee_id, $requestType, $currentStep);

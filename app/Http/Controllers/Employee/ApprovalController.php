@@ -523,7 +523,7 @@ class ApprovalController extends Controller
             ]);
         }
 
-        $nextApprover = EmployeeApprover::getApproverAt($item->employee_id, $type, $currentStep + 1);
+        $nextApprover = EmployeeApprover::getApproverAt($item->employee_id, EmployeeApprover::typeFor($item, $type), $currentStep + 1);
 
         if ($nextApprover) {
             $item->update([
@@ -610,7 +610,7 @@ class ApprovalController extends Controller
                 }
 
                 $employeeSteps = EmployeeApprover::where('approver_id', $approver->id)
-                    ->where('request_type', $type)
+                    ->whereIn('request_type', EmployeeApprover::typesFor($type))
                     ->get()
                     ->groupBy('employee_id');
 
@@ -624,13 +624,17 @@ class ApprovalController extends Controller
                     ->orderBy('created_at', 'desc')
                     ->get();
 
-                $mine = $items->filter(function ($item) use ($employeeSteps) {
+                $mine = $items->filter(function ($item) use ($employeeSteps, $type) {
                     $steps = $employeeSteps->get($item->employee_id);
                     if (! $steps) {
                         return false;
                     }
 
-                    return $steps->contains(fn ($step) => (int) $step->step_order === (int) ($item->current_step ?? 1));
+                    // Cuti: hanya step di chain yang dibawa pengajuan itu (Izin atau Cuti Tahunan).
+                    $chainType = EmployeeApprover::typeFor($item, $type);
+
+                    return $steps->contains(fn ($step) => $step->request_type === $chainType
+                        && (int) $step->step_order === (int) ($item->current_step ?? 1));
                 });
 
                 if ($mine->isEmpty()) {
@@ -641,7 +645,7 @@ class ApprovalController extends Controller
                 $balances = $type === 'leave' ? $this->leaveBalancesFor($mine) : collect();
 
                 return $mine->map(function ($item) use ($type, $chains, $balances) {
-                    $chain = $chains->get($item->employee_id) ?? collect();
+                    $chain = $chains->get($item->employee_id.'-'.EmployeeApprover::typeFor($item, $type)) ?? collect();
                     $step = (int) ($item->current_step ?? 1);
 
                     return [
@@ -661,15 +665,18 @@ class ApprovalController extends Controller
             ->values();
     }
 
-    /** Rantai approver lengkap per karyawan — dipakai untuk "step X dari Y" dan siapa berikutnya. */
+    /**
+     * Rantai approver lengkap per karyawan — dipakai untuk "step X dari Y" dan siapa berikutnya.
+     * Kunci: "{id karyawan}-{tipe chain}", karena cuti bisa memakai chain Izin atau Cuti Tahunan.
+     */
     private function chainsFor(array $employeeIds, string $type): Collection
     {
         return EmployeeApprover::whereIn('employee_id', $employeeIds)
-            ->where('request_type', $type)
+            ->whereIn('request_type', EmployeeApprover::typesFor($type))
             ->orderBy('step_order')
             ->with('approver:id,full_name')
             ->get()
-            ->groupBy('employee_id');
+            ->groupBy(fn ($step) => $step->employee_id.'-'.$step->request_type);
     }
 
     /**
@@ -699,7 +706,7 @@ class ApprovalController extends Controller
 
         $expectedApprover = EmployeeApprover::getApproverAt(
             (int) $item->employee_id,
-            $type,
+            EmployeeApprover::typeFor($item, $type),
             (int) ($item->current_step ?? 1)
         );
 

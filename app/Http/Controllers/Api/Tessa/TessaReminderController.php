@@ -100,7 +100,7 @@ class TessaReminderController extends Controller
 
             foreach ($items as $item) {
                 $step = (int) ($item->current_step ?? 1);
-                $approver = EmployeeApprover::getApproverAt($item->employee_id, $requestType, $step);
+                $approver = EmployeeApprover::getApproverAt($item->employee_id, EmployeeApprover::typeFor($item, $requestType), $step);
                 if (! $approver) {
                     continue; // tak ada approver di step ini → lewati
                 }

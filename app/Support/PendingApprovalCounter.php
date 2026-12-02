@@ -43,12 +43,20 @@ class PendingApprovalCounter
                 continue;
             }
 
+            // Cuti membawa pilihan chain-nya sendiri (kolom approval_type, NULL = 'leave').
+            $perItemChain = $requestType === 'leave' && Schema::hasColumn($tableName, 'approval_type');
+
             $total += DB::table($tableName)
-                ->join('employee_approvers', function ($join) use ($tableName, $requestType, $approver) {
+                ->join('employee_approvers', function ($join) use ($tableName, $requestType, $approver, $perItemChain) {
                     $join->on('employee_approvers.employee_id', '=', "{$tableName}.employee_id")
                         ->on('employee_approvers.step_order', '=', "{$tableName}.current_step")
-                        ->where('employee_approvers.request_type', $requestType)
                         ->where('employee_approvers.approver_id', $approver->id);
+
+                    if ($perItemChain) {
+                        $join->whereRaw("employee_approvers.request_type = COALESCE({$tableName}.approval_type, ?)", [$requestType]);
+                    } else {
+                        $join->where('employee_approvers.request_type', $requestType);
+                    }
                 })
                 ->join('employees', 'employees.id', '=', "{$tableName}.employee_id")
                 ->where('employees.company_id', $approver->company_id)

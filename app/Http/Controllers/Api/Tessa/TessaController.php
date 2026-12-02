@@ -450,7 +450,7 @@ class TessaController extends Controller
         $status = (string) $item->status;
         $currentStep = (int) ($item->current_step ?? 1);
         $isFinal = in_array($status, ['approved', 'rejected'], true);
-        $approver = $isFinal ? null : EmployeeApprover::getApproverAt($item->employee_id, $this->requestTypeFor($type), $currentStep);
+        $approver = $isFinal ? null : EmployeeApprover::getApproverAt($item->employee_id, EmployeeApprover::typeFor($item, $this->requestTypeFor($type)), $currentStep);
 
         return response()->json([
             'success' => true,
