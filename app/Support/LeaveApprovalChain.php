@@ -35,6 +35,9 @@ class LeaveApprovalChain
     /** job_level direktur; langkah HR disisipkan tepat sebelumnya. */
     public const DIRECTOR_LEVEL = 1;
 
+    /** employment_status yang tidak memakai alur Cuti Tahunan (tidak ada Cuti Tahunan untuknya). */
+    public const NO_ANNUAL_STATUS = 'intern';
+
     /** Pengaturan dinyalakan DAN approver HR-nya karyawan aktif. */
     public static function enabled(): bool
     {
@@ -238,13 +241,29 @@ class LeaveApprovalChain
     }
 
     /**
+     * Karyawan magang tidak mendapat Cuti Tahunan, jadi tidak punya alur Cuti Tahunan. Izin,
+     * Sakit, dan WFH mereka tetap lewat chain Izin.
+     */
+    public static function excludedFromAnnual(?Employee $employee): bool
+    {
+        return $employee !== null && $employee->employment_status === self::NO_ANNUAL_STATUS;
+    }
+
+    /**
      * Susun ulang chain Cuti Tahunan satu karyawan dari chain Izin-nya. Dilewati bila aturan HR
-     * mati atau chain-nya disusun tangan.
+     * mati atau chain-nya disusun tangan. Karyawan magang tidak punya alur Cuti Tahunan: chain
+     * otomatisnya dihapus.
      */
     public static function syncEmployee(int $employeeId): void
     {
         $hr = self::enabled() ? self::hrApprover() : null;
         if ($hr === null || self::isCustom($employeeId)) {
+            return;
+        }
+
+        if (self::excludedFromAnnual(Employee::find($employeeId))) {
+            EmployeeApprover::saveChain($employeeId, self::TYPE_ANNUAL, [], custom: false);
+
             return;
         }
 

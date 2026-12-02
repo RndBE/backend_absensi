@@ -50,6 +50,7 @@ class AnnualLeaveHrStepTest extends TestCase
             $table->string('role')->default('employee');
             $table->string('position')->nullable();
             $table->integer('job_level')->nullable();
+            $table->string('employment_status')->default('permanent');
             $table->boolean('is_active')->default(true);
             $table->string('fcm_token')->nullable();
             $table->string('phone')->nullable();
@@ -240,6 +241,45 @@ class AnnualLeaveHrStepTest extends TestCase
 
         $this->assertFalse(LeaveApprovalChain::enabled());
         $this->assertSame([], $this->chain(1, LeaveApprovalChain::TYPE_ANNUAL));
+    }
+
+    public function test_interns_have_no_cuti_tahunan_chain_but_keep_their_izin_chain(): void
+    {
+        DB::table('employees')->where('id', 1)->update(['employment_status' => 'intern']);
+        $this->enableHr();
+
+        EmployeeApprover::saveChain(1, 'leave', [3]);
+
+        $this->assertSame([3], $this->chain(1, 'leave'), 'Izin/Sakit/WFH magang tetap ke atasannya');
+        $this->assertSame([], $this->chain(1, LeaveApprovalChain::TYPE_ANNUAL));
+        $this->assertSame('leave', LeaveApprovalChain::typeForNew(1, \App\Models\LeaveType::find(1)));
+    }
+
+    public function test_sync_all_removes_an_existing_cuti_chain_of_an_intern(): void
+    {
+        EmployeeApprover::saveChain(1, 'leave', [3]);
+        $this->enableHr();
+        LeaveApprovalChain::syncAll();
+        $this->assertSame([3, 4], $this->chain(1, LeaveApprovalChain::TYPE_ANNUAL));
+
+        DB::table('employees')->where('id', 1)->update(['employment_status' => 'intern']);
+        LeaveApprovalChain::syncAll();
+
+        $this->assertSame([], $this->chain(1, LeaveApprovalChain::TYPE_ANNUAL));
+        $this->assertSame([3], $this->chain(1, 'leave'));
+    }
+
+    public function test_changing_employment_status_adds_or_drops_the_cuti_chain(): void
+    {
+        $this->enableHr();
+        EmployeeApprover::saveChain(1, 'leave', [3]);
+        $this->assertSame([3, 4], $this->chain(1, LeaveApprovalChain::TYPE_ANNUAL));
+
+        Employee::findOrFail(1)->update(['employment_status' => 'intern']);
+        $this->assertSame([], $this->chain(1, LeaveApprovalChain::TYPE_ANNUAL));
+
+        Employee::findOrFail(1)->update(['employment_status' => 'contract']);
+        $this->assertSame([3, 4], $this->chain(1, LeaveApprovalChain::TYPE_ANNUAL));
     }
 
     public function test_a_hand_made_cuti_chain_is_kept_until_it_is_cleared(): void

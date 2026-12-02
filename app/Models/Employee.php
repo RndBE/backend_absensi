@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\LeaveApprovalChain;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -31,6 +32,16 @@ class Employee extends Authenticatable
     ];
 
     protected $hidden = ['password', 'remember_token'];
+
+    protected static function booted(): void
+    {
+        // Pindah ke/dari status magang mengubah alur Cuti Tahunan (magang tidak punya).
+        static::saved(function (Employee $employee) {
+            if ($employee->wasChanged('employment_status')) {
+                LeaveApprovalChain::syncEmployee($employee->id);
+            }
+        });
+    }
 
     protected function casts(): array
     {

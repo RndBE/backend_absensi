@@ -45,7 +45,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
                     <h4 class="text-[14px] font-bold text-gray-900">Alur Cuti Tahunan</h4>
-                    <p class="mt-0.5 text-[12px] text-gray-500">Terisi otomatis dari tab Izin, lalu langkah HR disisipkan setelah L3/L2 dan sebelum direktur (Lv1). Jenis cuti lain memakai tab Izin. Chain bisa diubah per karyawan lewat tombol Edit.</p>
+                    <p class="mt-0.5 text-[12px] text-gray-500">Terisi otomatis dari tab Izin, lalu langkah HR disisipkan setelah L3/L2 dan sebelum direktur (Lv1). Jenis cuti lain memakai tab Izin. Karyawan berstatus Magang tidak punya alur Cuti Tahunan. Chain bisa diubah per karyawan lewat tombol Edit.</p>
                 </div>
                 <form action="{{ route('admin.approval-rules.annual-leave.resync') }}" method="POST">
                     @csrf
@@ -138,6 +138,10 @@
                                     <span class="text-gray-300 text-[11px]">→</span>
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-600">✓</span>
                                 </div>
+                            @elseif($annual && \App\Support\LeaveApprovalChain::excludedFromAnnual($emp))
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500 border border-gray-200">
+                                    Magang: tanpa Cuti Tahunan
+                                </span>
                             @else
                                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-600 border border-amber-200">
                                     <span class="material-symbols-outlined text-[12px]">warning</span> Belum diatur

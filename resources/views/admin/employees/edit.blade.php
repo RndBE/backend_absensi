@@ -320,7 +320,7 @@
             @foreach($types as $tKey => $tLabel)
             <div class="approval-panel" id="panel-{{ $tKey }}" style="display: none;">
                 @if($tKey === 'leave_annual')
-                    <p class="text-[12px] text-gray-500 mb-3">Chain Cuti Tahunan. Terisi otomatis dari tab Izin, lalu HR disisipkan sebelum direktur (diatur di Pengaturan Approval). Ubah isinya untuk menyusun sendiri, kosongkan semua step untuk kembali ke otomatis.</p>
+                    <p class="text-[12px] text-gray-500 mb-3">Chain Cuti Tahunan. Terisi otomatis dari tab Izin, lalu HR disisipkan sebelum direktur (diatur di Pengaturan Approval). Ubah isinya untuk menyusun sendiri, kosongkan semua step untuk kembali ke otomatis.@if(\App\Support\LeaveApprovalChain::excludedFromAnnual($employee)) Karyawan berstatus Magang tidak punya alur Cuti Tahunan, jadi kosong di sini memang sengaja.@endif</p>
                 @elseif($tKey === 'leave')
                     <p class="text-[12px] text-gray-500 mb-3">Chain untuk Sakit, Izin, WFH, dan cuti khusus lain. Juga dasar chain Cuti Tahunan dan atasan pada paraf surat tugas.</p>
                 @endif
