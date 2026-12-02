@@ -138,10 +138,6 @@
                                     <span class="text-gray-300 text-[11px]">→</span>
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-600">✓</span>
                                 </div>
-                            @elseif($annual && \App\Support\LeaveApprovalChain::excludedFromAnnual($emp))
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500 border border-gray-200">
-                                    Magang: tanpa Cuti Tahunan
-                                </span>
                             @else
                                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-600 border border-amber-200">
                                     <span class="material-symbols-outlined text-[12px]">warning</span> Belum diatur

@@ -52,11 +52,6 @@ class ApprovalRuleController extends Controller
 
         $annual = null;
         if ($activeType === LeaveApprovalChain::TYPE_ANNUAL) {
-            // Magang tidak punya alur Cuti Tahunan, jadi bukan "belum diatur".
-            $unconfigured = $employees
-                ->reject(fn ($emp) => LeaveApprovalChain::excludedFromAnnual($emp) || $allChains->has($emp->id))
-                ->count();
-
             $hrId = LeaveApprovalChain::hrApproverId();
             $hr = $hrId ? Employee::find($hrId) : null;
 
