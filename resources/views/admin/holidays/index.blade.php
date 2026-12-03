@@ -35,15 +35,14 @@
             <div class="px-5 py-4 border-b border-gray-100">
                 <h3 class="text-[14px] font-bold text-gray-900"><span class="material-symbols-outlined text-[16px] align-text-bottom">download</span> Import Libur Nasional</h3>
             </div>
-            <form action="{{ route('admin.holidays.import-national') }}" method="POST" class="p-5">
-                @csrf
-                <p class="text-[11px] text-gray-500 mb-3">Import hari libur nasional dari data SKB resmi yang tersedia di sistem.</p>
+            <form action="{{ route('admin.holidays.import-preview') }}" method="GET" class="p-5">
+                <p class="text-[11px] text-gray-500 mb-3">Ambil daftar libur nasional dan cuti bersama dari SKB resmi di sistem. Bila SKB tahun itu belum ada, daftar diambil dari kalender online. Tanggal dicek dan dicentang dulu sebelum disimpan.</p>
                 <div class="flex items-end gap-2">
                     <div class="flex-1">
                         <label class="block text-[11px] font-semibold text-gray-600 mb-1">Tahun</label>
-                        <input type="number" name="year" value="{{ $year }}" min="2020" max="2030" class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-[13px] outline-none focus:border-indigo-500">
+                        <input type="number" name="year" value="{{ $year }}" min="2020" max="2100" class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-[13px] outline-none focus:border-indigo-500">
                     </div>
-                    <button type="submit" class="px-4 py-2.5 text-[12px] font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-all cursor-pointer whitespace-nowrap" data-confirm="Import hari libur nasional dari SKB resmi untuk tahun ini?">
+                    <button type="submit" class="px-4 py-2.5 text-[12px] font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-all cursor-pointer whitespace-nowrap">
                         🇮🇩 Import
                     </button>
                 </div>

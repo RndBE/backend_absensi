@@ -353,6 +353,7 @@ Route::prefix('admin')->name('admin.')->middleware([
     // Holidays
     Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays.index');
     Route::post('/holidays', [HolidayController::class, 'store'])->name('holidays.store');
+    Route::get('/holidays/import-national', [HolidayController::class, 'importPreview'])->name('holidays.import-preview');
     Route::post('/holidays/import-national', [HolidayController::class, 'importNational'])->name('holidays.import-national');
     Route::delete('/holidays/{id}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
 

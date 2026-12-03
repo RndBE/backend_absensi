@@ -98,6 +98,13 @@ return [
             ->all(),
     ],
 
+    // Cadangan import hari libur untuk tahun yang SKB-nya belum dicatat di kode. Hasilnya selalu
+    // ditinjau HR di halaman preview sebelum disimpan.
+    'holiday_calendar' => [
+        'ics_url' => env('HOLIDAY_CALENDAR_ICS_URL', 'https://calendar.google.com/calendar/ical/id.indonesian%23holiday%40group.v.calendar.google.com/public/basic.ics'),
+        'timeout' => (int) env('HOLIDAY_CALENDAR_TIMEOUT', 15),
+    ],
+
     'violation_report' => [
         'form_url' => env('VIOLATION_REPORT_FORM_URL', 'https://tinyurl.com/PELAPORAN-PELANGGARAN-ATC'),
     ],
