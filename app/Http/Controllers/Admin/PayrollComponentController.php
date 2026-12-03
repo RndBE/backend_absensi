@@ -36,6 +36,7 @@ class PayrollComponentController extends Controller
             'category'       => 'required|in:fixed,one-time,recurring',
             'default_amount' => 'required|numeric|min:0',
             'is_taxable'     => 'nullable|boolean',
+            'prorate_on_join' => 'nullable|boolean',
         ]);
 
         PayrollComponent::create([
@@ -44,6 +45,7 @@ class PayrollComponentController extends Controller
             'category'       => $request->category,
             'default_amount' => $request->default_amount,
             'is_taxable'     => $request->boolean('is_taxable'),
+            'prorate_on_join' => $request->boolean('prorate_on_join'),
         ]);
 
         return back()->with('success', 'Komponen payroll berhasil dibuat.');
@@ -145,6 +147,7 @@ class PayrollComponentController extends Controller
             'category'       => 'required|in:fixed,one-time,recurring',
             'default_amount' => 'required|numeric|min:0',
             'is_taxable'     => 'nullable|boolean',
+            'prorate_on_join' => 'nullable|boolean',
         ]);
 
         $component->update([
@@ -153,6 +156,7 @@ class PayrollComponentController extends Controller
             'category'       => $request->category,
             'default_amount' => $request->default_amount,
             'is_taxable'     => $request->boolean('is_taxable'),
+            'prorate_on_join' => $request->boolean('prorate_on_join'),
         ]);
 
         return back()->with('success', 'Komponen payroll berhasil diperbarui.');

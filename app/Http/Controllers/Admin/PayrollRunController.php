@@ -947,8 +947,12 @@ class PayrollRunController extends Controller
                 ];
             }
 
-            // Process manual (non-auto) components at their full assigned amount.
-            // Join/resign pro-rate applies only to basic salary.
+            // Process manual (non-auto) components at their full assigned amount. Join/resign
+            // pro-rate applies to basic salary; components flagged prorate_on_join also take the
+            // same ratio in the month the employee joins (not in a resign-only month).
+            $joinedThisPeriod = $employee->join_date
+                && Carbon::parse($employee->join_date)->between($periodStart, $periodEnd)
+                && Carbon::parse($employee->join_date)->gt($periodStart);
             foreach ($empComponents as $ec) {
                 $comp = $ec->component;
                 if ($comp->is_auto) {
@@ -960,7 +964,7 @@ class PayrollRunController extends Controller
                 }
 
                 $amount = round((float) $ec->amount, 0);
-                $components[] = [
+                $line = [
                     'id' => $comp->id,
                     'name' => $comp->name,
                     'type' => $comp->type,
@@ -969,6 +973,14 @@ class PayrollRunController extends Controller
                     'is_taxable' => $comp->is_taxable,
                     'is_auto' => false,
                 ];
+
+                if ($comp->prorate_on_join && $joinedThisPeriod && $proRateRatio < 1) {
+                    $line['amount'] = $amount = round($amount * $proRateRatio, 0);
+                    $line['detail'] = "Pro-rate {$workedDays}/{$totalDaysRef} {$proRateDayLabel} dari Rp "
+                        .number_format((float) $ec->amount, 0, ',', '.')." ({$proRateReason})";
+                }
+
+                $components[] = $line;
 
                 if ($comp->type === 'earning') {
                     $totalEarning += $amount;

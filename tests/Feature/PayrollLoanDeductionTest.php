@@ -944,6 +944,66 @@ class PayrollLoanDeductionTest extends TestCase
         ]);
     }
 
+    public function test_component_flagged_prorate_on_join_follows_basic_salary_ratio_in_join_month(): void
+    {
+        [$employee, $admin] = $this->seedBpjsScenario('prorate-join', null, null);
+        $employee->update(['join_date' => '2026-06-21']); // Juni 30 hari kalender, 21-30 = 10 hari
+        $profesi = $this->assignComponent($employee, 'Tunjangan Profesi', 600000, prorateOnJoin: true, startDate: '2026-06-21');
+        $this->assignComponent($employee, 'Tunjangan Lain', 300000, prorateOnJoin: false, startDate: '2026-06-21');
+
+        $juneRun = PayrollRun::create(['period' => '2026-06', 'created_by' => $admin->id]);
+        $this->invokePrivate(new PayrollRunController, 'generateDetails', [$juneRun, [$employee->id]]);
+        $june = PayrollRunDetail::where('payroll_run_id', $juneRun->id)->firstOrFail();
+        $juneComponents = collect($june->components);
+
+        // Gaji pokok 5.000.000 x 10/30, Tunjangan Profesi ikut 600.000 x 10/30, komponen lain tetap penuh.
+        $this->assertSame(1666667.0, (float) $june->basic_salary);
+        $this->assertSame(200000.0, $this->componentAmount($juneComponents->all(), 'Tunjangan Profesi'));
+        $this->assertSame('Pro-rate 10/30 hari dari Rp 600.000 (Join 21/06)', $juneComponents->firstWhere('name', 'Tunjangan Profesi')['detail']);
+        $this->assertSame(300000.0, $this->componentAmount($juneComponents->all(), 'Tunjangan Lain'));
+        $this->assertSame(1666667.0 + 200000 + 300000, (float) $june->total_earning);
+
+        $julyRun = PayrollRun::create(['period' => '2026-07', 'created_by' => $admin->id]);
+        $this->invokePrivate(new PayrollRunController, 'generateDetails', [$julyRun, [$employee->id]]);
+        $july = collect(PayrollRunDetail::where('payroll_run_id', $julyRun->id)->firstOrFail()->components);
+
+        $this->assertSame(600000.0, $this->componentAmount($july->all(), 'Tunjangan Profesi'));
+        $this->assertArrayNotHasKey('detail', $july->firstWhere('name', 'Tunjangan Profesi'));
+        $this->assertTrue($profesi->component->prorate_on_join);
+    }
+
+    public function test_prorate_on_join_component_stays_full_in_a_resign_only_month(): void
+    {
+        [$admin, $employee] = $this->seedResignedEmployee('prorate-resign', '2026-06-10');
+        $this->assignComponent($employee, 'Tunjangan Profesi', 600000, prorateOnJoin: true, startDate: '2026-01-01', endDate: '2026-06-10');
+
+        $run = PayrollRun::create(['period' => '2026-06', 'created_by' => $admin->id]);
+        $this->invokePrivate(new PayrollRunController, 'generateDetails', [$run, [$employee->id]]);
+        $components = collect(PayrollRunDetail::where('payroll_run_id', $run->id)->firstOrFail()->components);
+
+        $this->assertSame(600000.0, $this->componentAmount($components->all(), 'Tunjangan Profesi'));
+    }
+
+    private function assignComponent(Employee $employee, string $name, float $amount, bool $prorateOnJoin, string $startDate, ?string $endDate = null): EmployeePayrollComponent
+    {
+        $component = PayrollComponent::create([
+            'name' => $name,
+            'type' => 'earning',
+            'category' => 'fixed',
+            'is_taxable' => true,
+            'prorate_on_join' => $prorateOnJoin,
+        ]);
+
+        return EmployeePayrollComponent::create([
+            'employee_id' => $employee->id,
+            'payroll_component_id' => $component->id,
+            'amount' => $amount,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'is_active' => $endDate === null,
+        ]);
+    }
+
     public function test_prorate_and_inclusion_use_last_working_date_not_resign_date(): void
     {
         // Surat resign 30 Mei, tapi hari kerja terakhir 10 Juni → payable di JUNI, 10 hari.
@@ -1776,6 +1836,7 @@ class PayrollLoanDeductionTest extends TestCase
             $table->string('type');
             $table->string('category')->default('recurring');
             $table->boolean('is_taxable')->default(false);
+            $table->boolean('prorate_on_join')->default(false);
             $table->boolean('is_auto')->default(false);
             $table->timestamps();
         });

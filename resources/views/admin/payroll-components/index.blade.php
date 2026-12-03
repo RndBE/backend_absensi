@@ -66,6 +66,9 @@
                         </td>
                         <td class="px-4 py-3.5 border-b border-gray-100 text-center">
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700">{{ ucfirst($c->category) }}</span>
+                            @if($c->prorate_on_join)
+                                <span class="block mt-1 text-[10.5px] font-semibold text-indigo-500" title="Di bulan karyawan join, nominal dipotong dengan rasio pro-rate yang sama dengan gaji pokok.">Pro-rate join</span>
+                            @endif
                         </td>
                         <td class="px-4 py-3.5 border-b border-gray-100 text-right text-[13px] font-semibold text-gray-800">Rp {{ number_format($c->default_amount, 0, ',', '.') }}</td>
                         <td class="px-4 py-3.5 border-b border-gray-100 text-center">
@@ -102,7 +105,7 @@
                                     <span class="material-symbols-outlined text-[13px]">group</span>
                                     <span>{{ $c->employee_components_count }}</span>
                                 </a>
-                                <button onclick="openEdit({{ $c->id }}, '{{ addslashes($c->name) }}', '{{ $c->type }}', '{{ $c->category }}', {{ $c->default_amount }}, {{ $c->is_taxable ? 1 : 0 }})" class="p-1.5 rounded-lg hover:bg-indigo-50 text-gray-400 hover:text-indigo-600 transition-colors cursor-pointer"><span class="material-symbols-outlined text-[16px]">edit</span></button>
+                                <button onclick="openEdit({{ $c->id }}, '{{ addslashes($c->name) }}', '{{ $c->type }}', '{{ $c->category }}', {{ $c->default_amount }}, {{ $c->is_taxable ? 1 : 0 }}, {{ $c->prorate_on_join ? 1 : 0 }})" class="p-1.5 rounded-lg hover:bg-indigo-50 text-gray-400 hover:text-indigo-600 transition-colors cursor-pointer"><span class="material-symbols-outlined text-[16px]">edit</span></button>
                                 <form action="{{ route('admin.payroll-components.destroy', $c->id) }}" method="POST" class="inline" data-confirm="Hapus komponen ini?">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors cursor-pointer"><span class="material-symbols-outlined text-[16px]">delete</span></button>
@@ -200,6 +203,10 @@
                         <input type="checkbox" name="is_taxable" value="1" class="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
                         <span class="text-[13px] font-medium text-gray-700">Kena Pajak (Taxable)</span>
                     </label>
+                    <label class="flex items-center gap-2 cursor-pointer ml-4" title="Di bulan karyawan join, nominal dipotong dengan rasio pro-rate yang sama dengan gaji pokok.">
+                        <input type="checkbox" name="prorate_on_join" value="1" class="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
+                        <span class="text-[13px] font-medium text-gray-700">Pro-rate karyawan baru</span>
+                    </label>
                 </div>
             </div>
             <div class="flex justify-end gap-2 pt-2">
@@ -250,6 +257,10 @@
                     <label class="flex items-center gap-2 cursor-pointer">
                         <input type="checkbox" name="is_taxable" id="editTaxable" value="1" class="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
                         <span class="text-[13px] font-medium text-gray-700">Kena Pajak (Taxable)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer ml-4" title="Di bulan karyawan join, nominal dipotong dengan rasio pro-rate yang sama dengan gaji pokok.">
+                        <input type="checkbox" name="prorate_on_join" id="editProrateOnJoin" value="1" class="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
+                        <span class="text-[13px] font-medium text-gray-700">Pro-rate karyawan baru</span>
                     </label>
                 </div>
             </div>
@@ -317,7 +328,7 @@ document.querySelectorAll('[data-component-import-close]').forEach((button) => {
     });
 });
 
-function openEdit(id, name, type, category, amount, taxable) {
+function openEdit(id, name, type, category, amount, taxable, prorateOnJoin) {
     document.getElementById('editForm').action = '{{ url("admin/payroll-components") }}/' + id;
     document.getElementById('editName').value = name;
     document.getElementById('editType').value = type;
@@ -325,6 +336,7 @@ function openEdit(id, name, type, category, amount, taxable) {
     document.getElementById('editAmountHidden').value = amount;
     document.getElementById('editAmount').value = String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     document.getElementById('editTaxable').checked = taxable === 1;
+    document.getElementById('editProrateOnJoin').checked = prorateOnJoin === 1;
     document.getElementById('editModal').classList.remove('hidden');
 }
 @endif
