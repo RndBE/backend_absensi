@@ -495,17 +495,30 @@ class ApiLpjApprovalTest extends TestCase
         $this->assertNull($lpj->transfer_date);
     }
 
-    public function test_the_superadmin_approving_for_finance_can_set_the_transfer_date(): void
+    public function test_the_superadmin_cannot_approve_the_step_of_finance_from_the_app(): void
     {
         $id = $this->lpj(step: 2, status: 'in_review');
 
-        $this->respond('approve', self::SUPERADMIN, ['transfer_date' => '2026-10-23'], 'lpj', $id);
+        $response = $this->respond('approve', self::SUPERADMIN, ['transfer_date' => '2026-10-23'], 'lpj', $id);
 
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertStringContainsString('Fina Keuangan', $response->getData(true)['message']);
         $lpj = Lpj::findOrFail($id);
-        $this->assertSame('2026-10-23', $lpj->transfer_date->toDateString());
-        $this->assertDatabaseHas('approval_logs', [
-            'approvable_id' => $id, 'approver_id' => self::FINANCE, 'acted_by_id' => self::SUPERADMIN, 'action' => 'approved',
-        ]);
+        $this->assertSame(2, (int) $lpj->current_step, 'finance masih menunggu gilirannya');
+        $this->assertSame('in_review', $lpj->status);
+        $this->assertNull($lpj->transfer_date);
+        $this->assertSame(0, DB::table('approval_logs')->where('approvable_id', $id)->count());
+    }
+
+    public function test_the_superadmin_cannot_reject_the_step_of_someone_else_from_the_app(): void
+    {
+        $id = $this->lpj();
+
+        $response = $this->respond('reject', self::SUPERADMIN, ['notes' => 'tidak sesuai'], 'lpj', $id);
+
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame('pending', Lpj::findOrFail($id)->status);
+        $this->assertSame(0, DB::table('approval_logs')->where('approvable_id', $id)->count());
     }
 
     public function test_a_repeated_request_from_the_superadmin_cannot_approve_the_next_step_too(): void
@@ -517,23 +530,25 @@ class ApiLpjApprovalTest extends TestCase
         $this->assertSame(200, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode());
         $second = $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id);
 
-        $this->assertSame(409, $second->getStatusCode());
+        $this->assertSame(403, $second->getStatusCode(), 'step 2 bukan jatahnya');
         $this->assertSame(2, (int) Lpj::findOrFail($id)->current_step, 'finance masih menunggu gilirannya');
         $this->assertSame(1, DB::table('approval_logs')->where('approvable_id', $id)->count());
-    }
-
-    public function test_the_superadmin_acting_for_an_approver_twice_in_a_row_is_stopped_but_can_continue_later(): void
-    {
-        $id = $this->lpj();
-
-        $this->assertSame(200, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode());
-        $this->assertSame(409, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode());
-        $this->assertSame('in_review', Lpj::findOrFail($id)->status);
 
         $this->travel(11)->seconds();
 
-        $this->assertSame(200, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode(), 'sengaja, setelah jeda');
-        $this->assertSame('approved', Lpj::findOrFail($id)->status);
+        $this->assertSame(403, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode(), 'juga setelah jeda');
+        $this->assertSame('in_review', Lpj::findOrFail($id)->status);
+    }
+
+    public function test_the_superadmin_still_approves_his_own_step_from_the_app(): void
+    {
+        DB::table('employee_approvers')->where('employee_id', self::OWNER)->where('step_order', 1)->update(['approver_id' => self::SUPERADMIN]);
+        $id = $this->lpj();
+
+        $this->assertSame(200, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode());
+        $this->assertDatabaseHas('approval_logs', [
+            'approvable_id' => $id, 'approver_id' => self::SUPERADMIN, 'acted_by_id' => null, 'action' => 'approved', 'step_order' => 1,
+        ]);
     }
 
     public function test_an_ordinary_approver_is_not_slowed_down_by_the_guard(): void

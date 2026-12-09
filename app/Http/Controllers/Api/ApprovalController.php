@@ -292,6 +292,15 @@ class ApprovalController extends Controller
             }
         }
 
+        // Superadmin tidak menggantikan approver dari aplikasi mobile: layarnya mudah tersentuh dua
+        // kali dan LPJ/LHP step orang lain ikut terlewat. Penggantian sengaja lewat web admin.
+        if ($modelClass !== DataChangeRequest::class && $request->user()->role === 'superadmin') {
+            $expectedApprover = EmployeeApprover::getApproverAt($item->employee_id, $requestType, $currentStep);
+            if ($expectedApprover && $expectedApprover->id !== $request->user()->id) {
+                return response()->json(['success' => false, 'message' => "Step ini jatah {$expectedApprover->full_name}. Penggantian oleh superadmin hanya bisa lewat web admin."], 403);
+            }
+        }
+
         // Tentukan atribusi: bila superadmin approve menggantikan approver yang ditugaskan,
         // catat atas nama approver asli dan simpan jejak siapa yang sebenarnya menekan.
         [$attributedApprover, $actedById, $approverName] = $this->resolveAttribution(
@@ -434,6 +443,15 @@ class ApprovalController extends Controller
             $expectedApprover = EmployeeApprover::getApproverAt($item->employee_id, $requestType, $currentStep);
             if (! $expectedApprover || $expectedApprover->id !== $request->user()->id) {
                 return response()->json(['success' => false, 'message' => 'Anda bukan approver untuk step ini.'], 403);
+            }
+        }
+
+        // Superadmin tidak menggantikan approver dari aplikasi mobile: layarnya mudah tersentuh dua
+        // kali dan LPJ/LHP step orang lain ikut terlewat. Penggantian sengaja lewat web admin.
+        if ($modelClass !== DataChangeRequest::class && $request->user()->role === 'superadmin') {
+            $expectedApprover = EmployeeApprover::getApproverAt($item->employee_id, $requestType, $currentStep);
+            if ($expectedApprover && $expectedApprover->id !== $request->user()->id) {
+                return response()->json(['success' => false, 'message' => "Step ini jatah {$expectedApprover->full_name}. Penggantian oleh superadmin hanya bisa lewat web admin."], 403);
             }
         }
 
