@@ -301,6 +301,15 @@ class ApprovalController extends Controller
                 : EmployeeApprover::getApproverAt($item->employee_id, $requestType, $currentStep)
         );
 
+        // Superadmin yang menggantikan approver tidak boleh langsung memutuskan step berikutnya
+        // dari pengajuan yang baru ia proses: itu request ganda, bukan niat menyetujui dua step.
+        if ($actedById !== null && ApprovalLog::actedRecently($modelClass, $item->id, $request->user()->id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pengajuan ini baru saja Anda proses. Step berikutnya bisa disetujui beberapa detik lagi.',
+            ], 409);
+        }
+
         // Finance mengisi tanggal transfer dana LPJ; tampil di header Excel LPJ. Dari approver
         // lain, isian ini diabaikan (sama dengan portal).
         if ($modelClass === Lpj::class && $request->filled('transfer_date') && BudgetSignatureSlots::isFinance($attributedApprover)) {

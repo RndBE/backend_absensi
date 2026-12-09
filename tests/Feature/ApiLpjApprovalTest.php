@@ -508,6 +508,43 @@ class ApiLpjApprovalTest extends TestCase
         ]);
     }
 
+    public function test_a_repeated_request_from_the_superadmin_cannot_approve_the_next_step_too(): void
+    {
+        // Kejadian nyata: Direktur (superadmin) tercatat di step 1, lalu app mengirim approve dua kali.
+        DB::table('employee_approvers')->where('employee_id', self::OWNER)->where('step_order', 1)->update(['approver_id' => self::SUPERADMIN]);
+        $id = $this->lpj();
+
+        $this->assertSame(200, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode());
+        $second = $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id);
+
+        $this->assertSame(409, $second->getStatusCode());
+        $this->assertSame(2, (int) Lpj::findOrFail($id)->current_step, 'finance masih menunggu gilirannya');
+        $this->assertSame(1, DB::table('approval_logs')->where('approvable_id', $id)->count());
+    }
+
+    public function test_the_superadmin_acting_for_an_approver_twice_in_a_row_is_stopped_but_can_continue_later(): void
+    {
+        $id = $this->lpj();
+
+        $this->assertSame(200, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode());
+        $this->assertSame(409, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode());
+        $this->assertSame('in_review', Lpj::findOrFail($id)->status);
+
+        $this->travel(11)->seconds();
+
+        $this->assertSame(200, $this->respond('approve', self::SUPERADMIN, [], 'lpj', $id)->getStatusCode(), 'sengaja, setelah jeda');
+        $this->assertSame('approved', Lpj::findOrFail($id)->status);
+    }
+
+    public function test_an_ordinary_approver_is_not_slowed_down_by_the_guard(): void
+    {
+        $id = $this->lpj();
+
+        $this->assertSame(200, $this->respond('approve', self::MANAGER, [], 'lpj', $id)->getStatusCode());
+        $this->assertSame(200, $this->respond('approve', self::FINANCE, [], 'lpj', $id)->getStatusCode());
+        $this->assertSame('approved', Lpj::findOrFail($id)->status);
+    }
+
     public function test_an_invalid_transfer_date_stops_the_approval(): void
     {
         $id = $this->lpj(step: 2, status: 'in_review');

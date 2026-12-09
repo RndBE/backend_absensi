@@ -173,6 +173,12 @@ class ApprovalController extends Controller
                 : $this->getApproverAtStep($item->employee, $item->current_step, EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass)))
         );
 
+        // Superadmin yang menggantikan approver tidak boleh langsung memutuskan step berikutnya
+        // dari pengajuan yang baru ia proses: itu klik ganda, bukan niat menyetujui dua step.
+        if ($actedById !== null && ApprovalLog::actedRecently($modelClass, $item->id, $admin->id)) {
+            return back()->with('error', 'Pengajuan ini baru saja Anda proses. Step berikutnya bisa disetujui beberapa detik lagi.');
+        }
+
         // Log the approval
         ApprovalLog::create([
             'approvable_type' => $modelClass,
