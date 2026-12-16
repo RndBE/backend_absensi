@@ -402,6 +402,18 @@
                                 <div class="font-bold text-gray-400 uppercase text-[10px]">Budget</div>
                                 <div class="font-semibold text-gray-900 mt-1">{{ $request->budgetRequest?->title ?? '-' }}</div>
                             </div>
+                            @php
+                                // Nomor di LHP diutamakan; bila kosong pakai surat tugas anggarannya.
+                                $letterNo = $request->surat_tugas_no ?: $request->budgetRequest?->surat_tugas_no;
+                                $letterDate = $request->surat_tugas_no ? $request->surat_tugas_date : $request->budgetRequest?->surat_tugas_date;
+                            @endphp
+                            <div>
+                                <div class="font-bold text-gray-400 uppercase text-[10px]">Surat Tugas</div>
+                                <div class="font-semibold text-gray-900 mt-1">{{ $letterNo ?: '-' }}</div>
+                                @if($letterNo && $letterDate)
+                                    <div class="text-[11px] text-gray-500 mt-0.5">{{ $letterDate->format('d/m/Y') }}</div>
+                                @endif
+                            </div>
                         @endif
                     </div>
                 </div>

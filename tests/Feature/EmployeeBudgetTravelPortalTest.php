@@ -1358,6 +1358,51 @@ class EmployeeBudgetTravelPortalTest extends TestCase
         ]);
     }
 
+    public function test_lhp_approver_sees_the_assignment_letter_number(): void
+    {
+        $this->seedEmployee();
+        $this->seedEmployee(['id' => 2, 'employee_code' => 'EMP002', 'email' => 'approver@example.test', 'full_name' => 'Approver One']);
+        $this->seedApprover(1, 'travel_report', 2);
+        $budgetId = $this->seedApprovedBudgetRequest();
+
+        $report = [
+            'employee_id' => 1,
+            'destination_city' => 'Batam',
+            'departure_date' => '2026-06-10',
+            'return_date' => '2026-06-11',
+            'purpose' => 'Kunjungan klien',
+            'conclusion' => 'Selesai',
+            'status' => 'pending',
+            'current_step' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        // Nomor di LHP sendiri diutamakan.
+        $withOwnNumber = DB::table('travel_reports')->insertGetId($report + [
+            'budget_request_id' => $budgetId,
+            'surat_tugas_no' => '120/ST-ATC/XII/2026',
+            'surat_tugas_date' => '2026-06-05',
+        ]);
+
+        $this->withSession(['employee_id' => 2])
+            ->get('/employee/approvals')
+            ->assertOk()
+            ->assertSee('Surat Tugas')
+            ->assertSee('120/ST-ATC/XII/2026')
+            ->assertSee('05/06/2026')
+            ->assertDontSee('ST-001');
+
+        // LHP tanpa nomor memakai nomor surat tugas anggarannya.
+        DB::table('travel_reports')->where('id', $withOwnNumber)->update(['surat_tugas_no' => null, 'surat_tugas_date' => null]);
+
+        $this->withSession(['employee_id' => 2])
+            ->get('/employee/approvals')
+            ->assertOk()
+            ->assertSee('ST-001')
+            ->assertSee('16/06/2026');
+    }
+
     public function test_lhp_rejection_requires_reason_and_notifies_employee(): void
     {
         $this->seedEmployee();
