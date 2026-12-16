@@ -55,6 +55,17 @@ class PayslipLhpFineLinesTest extends TestCase
         $this->assertSame([], PayslipLhpFineLines::forComponent(['name' => 'Denda Keterlambatan LHP', 'amount' => 50000]));
     }
 
+    public function test_lines_from_runs_that_never_stored_the_number_do_not_claim_there_is_none(): void
+    {
+        $line = $this->line(null, 'Kabupaten Kendal');
+        unset($line['surat_tugas_no'], $line['report_id']);
+
+        $this->assertSame(
+            ['LHP ke Kabupaten Kendal · Batas 15 Des 2026, dikumpulkan 16 Des 2026'],
+            PayslipLhpFineLines::forComponent($this->lhpFine([$line]))
+        );
+    }
+
     public function test_line_without_evidence_falls_back_to_the_submission_date(): void
     {
         $line = $this->line('084/ST-ATC/X/2026');

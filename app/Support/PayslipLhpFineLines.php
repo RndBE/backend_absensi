@@ -36,8 +36,16 @@ class PayslipLhpFineLines
                 $evidence = 'dikumpulkan '.$line['date_label'];
             }
 
+            // Run lama (sebelum c0dd323) tidak menyimpan nomornya sama sekali: jangan ditulis "tanpa
+            // nomor", karena LHP-nya bisa saja punya surat tugas.
+            $label = match (true) {
+                $number !== '' => 'ST '.$number,
+                array_key_exists('surat_tugas_no', $line) => 'Tanpa no. surat tugas',
+                default => '',
+            };
+
             $texts[] = implode(' · ', array_filter([
-                $number !== '' ? 'ST '.$number : 'Tanpa no. surat tugas',
+                $label,
                 $place,
                 $evidence,
             ], fn ($part) => $part !== ''));
