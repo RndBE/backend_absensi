@@ -24,8 +24,12 @@
     }
 
     $benefitData = \App\Support\PayslipBenefits::from($bpjsData ?? [], $comps);
+    // Rincian di bawah potongan: cicilan pinjaman, dan nomor surat tugas untuk denda LHP.
     $loanLines = fn (?array $component) => $component
-        ? \App\Support\PayslipLoanSummary::detailLinesForComponent($component)
+        ? array_merge(
+            \App\Support\PayslipLoanSummary::detailLinesForComponent($component),
+            \App\Support\PayslipLhpFineLines::forComponent($component),
+        )
         : [];
 @endphp
 

@@ -143,7 +143,10 @@
                 <tbody>
                     @forelse($deductions as $deduction)
                         @php
-                            $dLoanLines = \App\Support\PayslipLoanSummary::detailLinesForComponent($deduction);
+                            $dLoanLines = array_merge(
+                                \App\Support\PayslipLoanSummary::detailLinesForComponent($deduction),
+                                \App\Support\PayslipLhpFineLines::forComponent($deduction),
+                            );
                         @endphp
                         <tr>
                             <td>

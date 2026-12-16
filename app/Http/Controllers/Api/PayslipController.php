@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\PayrollRunDetail;
 use App\Support\PayslipBpjsData;
 use App\Support\PayslipFilename;
+use App\Support\PayslipLhpFineLines;
 use App\Support\PayslipLoanSummary;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -67,6 +68,8 @@ class PayslipController extends Controller
                         'name' => $comp['name'],
                         'amount' => (float) $comp['amount'],
                         'loan' => PayslipLoanSummary::forComponent($comp),
+                        // Denda LHP: satu teks per LHP terlambat, dengan nomor surat tugasnya.
+                        'detail_lines' => PayslipLhpFineLines::forComponent($comp),
                     ];
                 }
             }
