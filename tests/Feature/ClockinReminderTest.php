@@ -26,7 +26,14 @@ class ClockinReminderTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.whatsapp.endpoint' => 'http://wa.test/send']);
+        // WhatsAppGatewayService menolak kirim tanpa basic auth + device ID; tanpa ini setiap
+        // kiriman WA di tes gagal sebelum menyentuh HTTP palsu.
+        config([
+            'services.whatsapp.endpoint' => 'http://wa.test/send',
+            'services.whatsapp.username' => 'tes',
+            'services.whatsapp.password' => 'tes',
+            'services.whatsapp.device_id' => 'tes',
+        ]);
 
         Schema::create('companies', function (Blueprint $table) {
             $table->id();
@@ -354,11 +361,10 @@ class ClockinReminderTest extends TestCase
     }
 
     /**
-     * WA gagal → JANGAN catat notifikasi in-app. Baris itu penanda dedup harian; kalau
-     * dibuat, orangnya dianggap "sudah diingatkan" padahal tak ada pesan yang sampai, dan
-     * tak akan dicoba ulang hari itu.
+     * WA gagal TIDAK menahan push/in-app: keduanya keluar tepat di waktu ingatkan. WA punya
+     * dedup sendiri, jadi tetap dicoba ulang menit berikutnya — tanpa push/in-app ganda.
      */
-    public function test_whatsapp_failure_does_not_consume_daily_dedup(): void
+    public function test_whatsapp_failure_does_not_delay_push_and_whatsapp_is_retried(): void
     {
         // fakeSequence: panggilan pertama gagal (gateway mati), kedua berhasil.
         // Http::fake() yang dipanggil dua kali justru MENAMBAH stub — yang pertama tetap menang.
@@ -377,24 +383,30 @@ class ClockinReminderTest extends TestCase
 
         $this->assertSame(1, $gagal['wa_failed'], 'HTTP 500 harus dihitung gagal, bukan sukses');
         $this->assertSame(0, $gagal['wa_sent']);
-        $this->assertSame(0, $gagal['in_app'], 'notifikasi tak boleh dibuat saat WA gagal');
-        $this->assertSame(0, Notification::where('type', 'clockin_reminder')->count());
+        $this->assertSame(1, $gagal['in_app'], 'in-app/push tak boleh menunggu WA');
+        $this->assertSame(1, Notification::where('type', 'clockin_reminder')->count());
 
-        // Menit berikutnya gateway hidup → dicoba ulang dan berhasil.
+        // Menit berikutnya gateway hidup → WA dicoba ulang dan berhasil; in-app tidak dobel.
         Carbon::setTestNow(Carbon::parse(self::DATE.' 07:46:00'));
-
         $berhasil = ClockinReminderService::remindForNow(now());
 
         $this->assertSame(1, $berhasil['wa_sent']);
-        $this->assertSame(1, $berhasil['in_app']);
+        $this->assertSame(0, $berhasil['in_app']);
         $this->assertSame(1, Notification::where('type', 'clockin_reminder')->count());
+
+        // WA sudah diterima → menit berikutnya tidak dikirim lagi.
+        Carbon::setTestNow(Carbon::parse(self::DATE.' 07:47:00'));
+        $lagi = ClockinReminderService::remindForNow(now());
+
+        $this->assertSame(0, $lagi['wa_sent'] + $lagi['wa_failed'] + $lagi['in_app']);
+        Http::assertSentCount(2);
     }
 
     /**
-     * Pengaman: kalau gateway mati sepanjang jendela, pada menit TERAKHIR notifikasi in-app
-     * tetap dibuat — kalau tidak, karyawan itu tak dapat apa pun sama sekali.
+     * Gateway mati sepanjang jendela: in-app/push tetap keluar 07:45 (bukan menit terakhir),
+     * WA terus dicoba sampai jendela habis (08:30), lalu berhenti.
      */
-    public function test_last_minute_of_window_still_records_in_app_notification(): void
+    public function test_push_is_on_time_when_whatsapp_is_down_all_window(): void
     {
         Http::fake(['*' => Http::response([], 500)]);
         $this->enable(15);
@@ -403,15 +415,19 @@ class ClockinReminderTest extends TestCase
         $a = $this->makeEmployee('a@t.test', '08120000001');
         $this->assign($a->id, $work);
 
-        // Jendela berakhir 08:30 (jam masuk + 30 menit toleransi).
-        Carbon::setTestNow(Carbon::parse(self::DATE.' 08:00:00'));
-        $this->assertSame(0, ClockinReminderService::remindForNow(now())['in_app']);
+        Carbon::setTestNow(Carbon::parse(self::DATE.' 07:45:00'));
+        $awal = ClockinReminderService::remindForNow(now());
+        $this->assertSame(1, $awal['in_app']);
+        $this->assertSame(1, $awal['wa_failed']);
 
         Carbon::setTestNow(Carbon::parse(self::DATE.' 08:29:30'));
         $akhir = ClockinReminderService::remindForNow(now());
-
+        $this->assertSame(0, $akhir['in_app']);
         $this->assertSame(1, $akhir['wa_failed']);
-        $this->assertSame(1, $akhir['in_app'], 'menit terakhir harus tetap mencatat in-app');
+
+        Carbon::setTestNow(Carbon::parse(self::DATE.' 08:31:00'));
+        $lewat = ClockinReminderService::remindForNow(now());
+        $this->assertSame(0, $lewat['wa_failed'], 'di luar jendela WA tak dicoba lagi');
         $this->assertSame(1, Notification::where('type', 'clockin_reminder')->count());
     }
 

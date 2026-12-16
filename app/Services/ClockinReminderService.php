@@ -10,6 +10,7 @@ use App\Models\ScheduleAssignment;
 use App\Models\Setting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -81,14 +82,13 @@ class ClockinReminderService
      * Kirim reminder clock-in untuk semua yang jatuh tempo pada $now — WhatsApp (gateway
      * backend) + notifikasi in-app + push FCM. Aman dipanggil tiap menit oleh scheduler.
      *
-     * URUTAN PENTING: WhatsApp dicoba LEBIH DULU, dan notifikasi in-app (yang sekaligus
-     * jadi penanda dedup harian) baru dibuat bila WA berhasil — atau bila karyawan memang
-     * tak punya nomor. Dulu sebaliknya: dedup tercatat lebih dulu, sehingga gateway yang
-     * mati sesaat membuat orang itu "sudah diingatkan" padahal tak ada pesan yang sampai,
-     * dan tak pernah dicoba ulang hari itu.
-     *
-     * Pengaman: pada menit terakhir jendela, notifikasi in-app tetap dibuat walau WA gagal —
-     * kalau tidak, gateway yang mati sepanjang jendela membuat karyawan tak dapat apa pun.
+     * Tiap kanal punya dedup harian SENDIRI, jadi kanal yang mati tidak menahan kanal lain:
+     * - in-app + push FCM: dikirim tepat di waktu ingatkan, sekali sehari (baris
+     *   `notifications` bertipe clockin_reminder = penandanya).
+     * - WhatsApp: penandanya di cache, diisi hanya bila gateway menerima pesannya. Gagal →
+     *   dicoba ulang menit berikutnya sampai jendela habis.
+     * Dulu push ditahan sampai WA berhasil, sehingga gateway yang mati membuat push baru
+     * keluar di menit terakhir jendela (08:29 untuk jam masuk 08:00), bukan 15 menit sebelum.
      *
      * @return array{in_app:int, wa_sent:int, wa_failed:int, skipped:int}
      */
@@ -118,47 +118,46 @@ class ClockinReminderService
                 continue;
             }
 
-            // Dedup harian: sudah pernah diingatkan hari ini → lewati.
-            if (self::alreadyReminded($employee->id, $date)) {
-                $skipped++;
-                continue;
-            }
-
             $payload = self::payload($c);
-            $punyaNomor = filled($employee->phone);
+            $adaKiriman = false;
 
-            // 1. WhatsApp dulu — kanal utama, dan satu-satunya yang dilihat security.
-            $waBerhasil = true;
-            if ($punyaNomor) {
-                $waBerhasil = self::sendWhatsApp($employee->id, $employee->phone, $payload['message']);
-                $waBerhasil ? $waSent++ : $waFailed++;
-            }
-
-            // WA gagal & jendela masih panjang → jangan catat apa pun, coba lagi menit depan.
-            $kesempatanTerakhir = $now->gte($windowEnd->copy()->subMinute());
-            if (! $waBerhasil && ! $kesempatanTerakhir) {
-                $skipped++;
-                continue;
-            }
-
-            // 2. Notifikasi in-app (sekaligus penanda dedup). Jalur template tak punya
+            // 1. In-app + push FCM — sekali sehari, tidak menunggu WA. Jalur template tak punya
             //    assignment untuk dirujuk, jadi referensinya dikosongkan.
-            $notif = Notification::create([
-                'employee_id' => $employee->id,
-                'title' => $payload['title'],
-                'message' => $payload['message'],
-                'type' => 'clockin_reminder',
-                'reference_type' => $c['assignment_id'] ? ScheduleAssignment::class : null,
-                'reference_id' => $c['assignment_id'],
-            ]);
-            $inApp++;
+            if (! self::alreadyReminded($employee->id, $date)) {
+                $notif = Notification::create([
+                    'employee_id' => $employee->id,
+                    'title' => $payload['title'],
+                    'message' => $payload['message'],
+                    'type' => 'clockin_reminder',
+                    'reference_type' => $c['assignment_id'] ? ScheduleAssignment::class : null,
+                    'reference_id' => $c['assignment_id'],
+                ]);
+                $inApp++;
+                $adaKiriman = true;
 
-            // 3. Push FCM (lewati diam-diam bila tak ada token).
-            FcmService::sendToEmployee($employee, $notif->title, $notif->message, [
-                'type' => 'clockin_reminder',
-                'reference_type' => 'attendance',
-                'reference_id' => (string) ($c['assignment_id'] ?? $employee->id),
-            ]);
+                // Lewati diam-diam bila tak ada token.
+                FcmService::sendToEmployee($employee, $notif->title, $notif->message, [
+                    'type' => 'clockin_reminder',
+                    'reference_type' => 'attendance',
+                    'reference_id' => (string) ($c['assignment_id'] ?? $employee->id),
+                ]);
+            }
+
+            // 2. WhatsApp — kanal yang dilihat security. Dedup sendiri; gagal → coba lagi menit depan.
+            $waKey = self::waSentKey($employee->id, $date);
+            if (filled($employee->phone) && ! Cache::has($waKey)) {
+                $adaKiriman = true;
+                if (self::sendWhatsApp($employee->id, $employee->phone, $payload['message'])) {
+                    Cache::put($waKey, true, $date->copy()->endOfDay());
+                    $waSent++;
+                } else {
+                    $waFailed++;
+                }
+            }
+
+            if (! $adaKiriman) {
+                $skipped++;
+            }
         }
 
         return ['in_app' => $inApp, 'wa_sent' => $waSent, 'wa_failed' => $waFailed, 'skipped' => $skipped];
@@ -284,7 +283,16 @@ class ClockinReminderService
         return Carbon::parse($dateStr.' '.$shiftStart)->subMinutes($before);
     }
 
-    /** Satu reminder per karyawan per hari — berlaku untuk jalur override maupun template. */
+    /**
+     * Penanda "WA pengingat hari ini sudah diterima gateway". Di cache, bukan tabel: kalau
+     * cache dibersihkan, akibat terburuknya satu WA terkirim ulang.
+     */
+    private static function waSentKey(int $employeeId, Carbon $date): string
+    {
+        return "clockin_reminder_wa:{$employeeId}:{$date->toDateString()}";
+    }
+
+    /** Satu reminder in-app/push per karyawan per hari — berlaku untuk jalur override maupun template. */
     private static function alreadyReminded(int $employeeId, Carbon $date): bool
     {
         return Notification::where('employee_id', $employeeId)
