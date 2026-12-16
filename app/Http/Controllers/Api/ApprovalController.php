@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Employee\BudgetRequestController as EmployeeBudgetRequestController;
 use App\Models\ApprovalLog;
 use App\Models\AttendanceRequest;
 use App\Models\BudgetRequest;
@@ -11,10 +12,13 @@ use App\Models\Employee;
 use App\Models\EmployeeApprover;
 use App\Models\LeaveRequest;
 use App\Models\Lpj;
+use App\Models\LpjItem;
 use App\Models\Notification;
 use App\Models\OvertimeRequest;
 use App\Models\TravelReport;
+use App\Services\BudgetApproverEditor;
 use App\Services\FcmService;
+use App\Services\LpjDisbursementEditor;
 use App\Services\LpjExcelExporter;
 use App\Services\LpjFinanceEditor;
 use App\Support\AssignmentLetterApprovalFlow;
@@ -262,6 +266,13 @@ class ApprovalController extends Controller
         if ($modelClass === TravelReport::class) {
             // Pengajuan ulang: approver perlu tahu alasan penolakan sebelumnya.
             $item->setAttribute('resubmission_info', ResubmissionInfo::for($item));
+        }
+
+        if ($modelClass === BudgetRequest::class) {
+            // Approver step aktif boleh menyesuaikan item sebelum memutuskan (POST /approvals/budget/{id}/items).
+            $item->setAttribute('can_edit_items', $this->budgetItemEditor($request->user(), $item) !== null);
+            $item->setAttribute('item_types', EmployeeBudgetRequestController::ITEM_TYPES);
+            $item->setAttribute('revisions', $this->budgetRevisions($item));
         }
 
         return response()->json(['success' => true, 'data' => $item]);
@@ -529,6 +540,8 @@ class ApprovalController extends Controller
             return response()->json(['success' => false, 'message' => 'Anda tidak punya akses ke LPJ ini.'], 403);
         }
 
+        $isActiveFinance = $this->lpjTransferApprover($user, $lpj) !== null;
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -543,9 +556,14 @@ class ApprovalController extends Controller
                 'current_step' => (int) ($lpj->current_step ?? 1),
                 'total_steps' => max(EmployeeApprover::totalSteps($lpj->employee_id, 'lpj'), 1),
                 // Hanya finance pada step aktif yang melihat isian tanggal transfer.
-                'can_set_transfer_date' => $this->lpjTransferApprover($user, $lpj) !== null,
+                'can_set_transfer_date' => $isActiveFinance,
                 // Finance yang sama juga boleh mengedit tabel pengeluaran (POST /approvals/lpj/{id}/items).
-                'can_edit_items' => $this->lpjTransferApprover($user, $lpj) !== null,
+                'can_edit_items' => $isActiveFinance,
+                // ...dan mencatat dana yang ditransfer (POST /approvals/lpj/{id}/disbursements).
+                'can_edit_disbursements' => $isActiveFinance,
+                'disbursements' => $isActiveFinance ? $this->lpjDisbursements($lpj) : [],
+                // Pilihan kategori untuk form edit rincian finance.
+                'categories' => $isActiveFinance ? LpjItem::CATEGORIES : (object) [],
                 'revisions' => $lpj->revisions()->with('editor:id,full_name')->get()->map(fn ($revision) => [
                     'editor' => $revision->editor?->full_name,
                     'step_order' => $revision->step_order,
@@ -674,6 +692,141 @@ class ApprovalController extends Controller
                 'items' => $lpj->items->map(fn ($item) => LpjPresenter::item($item))->values(),
             ],
         ]);
+    }
+
+    /**
+     * Finance pada step aktif mencatat uang yang ditransfer untuk LPJ ini, sama seperti form "Isi dana
+     * transfer" di portal. Yang dikirim adalah daftar lengkap baris (multipart supaya bukti transfer bisa
+     * ikut): baris dengan `id` diperbarui, baris tanpa `id` ditambahkan, baris lama yang tidak dikirim
+     * dihapus. Daftar kosong menghapus semuanya. Realisasi pengaju tidak berubah.
+     */
+    public function editLpjDisbursements(Request $request, $id)
+    {
+        $validated = $request->validate(LpjDisbursementEditor::rules(), LpjDisbursementEditor::messages());
+
+        $lpj = Lpj::findOrFail($id);
+
+        if (! in_array($lpj->status, ['pending', 'in_review'], true)) {
+            return response()->json(['success' => false, 'message' => 'Pengajuan sudah diproses'], 422);
+        }
+
+        $finance = $this->lpjTransferApprover($request->user(), $lpj);
+
+        if ($finance === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya finance pada step aktif yang bisa mengisi dana transfer.',
+            ], 403);
+        }
+
+        try {
+            LpjDisbursementEditor::save($lpj, $finance, $validated['disbursements'] ?? []);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        $disbursements = $this->lpjDisbursements($lpj);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Dana transfer disimpan',
+            'data' => [
+                'total' => (float) array_sum(array_column($disbursements, 'amount')),
+                'disbursements' => $disbursements,
+            ],
+        ]);
+    }
+
+    /** @return array<int, array{id: int, transferred_at: string|null, amount: float, notes: string|null, proof_url: string|null, proof_is_image: bool}> */
+    private function lpjDisbursements(Lpj $lpj): array
+    {
+        return $lpj->disbursements()->orderBy('sort_order')->orderBy('id')->get()->map(function ($row) {
+            $extension = strtolower(pathinfo((string) $row->proof_file, PATHINFO_EXTENSION));
+
+            return [
+                'id' => (int) $row->id,
+                'transferred_at' => $row->transferred_at?->toDateString(),
+                'amount' => (float) $row->amount,
+                'notes' => $row->notes,
+                'proof_url' => $row->proof_file ? asset('storage/'.$row->proof_file) : null,
+                'proof_is_image' => $row->proof_file ? in_array($extension, LpjPresenter::PROOF_IMAGE_EXTENSIONS, true) : false,
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Approver step aktif menyesuaikan item anggaran sebelum memutuskan, sama seperti form "Sesuaikan
+     * item" di portal (mis. HR mengisi tunjangan luar kota). Yang dikirim adalah daftar lengkap item:
+     * item dengan `id` diperbarui, item tanpa `id` ditambahkan, item lama yang tidak dikirim dihapus.
+     * Pengaju menerima notifikasi total lama dan baru.
+     */
+    public function editBudgetItems(Request $request, $id)
+    {
+        $validated = $request->validate(BudgetApproverEditor::rules(), BudgetApproverEditor::messages());
+
+        $budgetRequest = BudgetRequest::with(['employee', 'items.employee:id,full_name'])->findOrFail($id);
+
+        if (! in_array($budgetRequest->status, ['pending', 'in_review'], true)) {
+            return response()->json(['success' => false, 'message' => 'Pengajuan sudah diproses'], 422);
+        }
+
+        $editor = $this->budgetItemEditor($request->user(), $budgetRequest);
+
+        if ($editor === null) {
+            return response()->json(['success' => false, 'message' => 'Anda bukan approver untuk step ini.'], 403);
+        }
+
+        try {
+            $revision = BudgetApproverEditor::update($budgetRequest, $editor, $validated['items'], $validated['notes'] ?? null);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        $budgetRequest->refresh()->load('items.employee:id,full_name');
+
+        return response()->json([
+            'success' => true,
+            'message' => $revision ? 'Item anggaran disesuaikan' : 'Tidak ada perubahan pada item anggaran',
+            'data' => [
+                'changed' => $revision !== null,
+                'total_amount' => (float) $budgetRequest->total_amount,
+                'items' => $budgetRequest->items->values(),
+                'revisions' => $this->budgetRevisions($budgetRequest),
+            ],
+        ]);
+    }
+
+    /**
+     * Approver yang sah menyesuaikan item anggaran ini: approver step aktif sendiri. Superadmin tidak
+     * menggantikan dari app (sama dengan approve). Null bila tidak ada, atau anggaran sudah diproses.
+     */
+    private function budgetItemEditor($user, BudgetRequest $budgetRequest): ?Employee
+    {
+        if (! in_array($budgetRequest->status, ['pending', 'in_review'], true)) {
+            return null;
+        }
+
+        $expected = EmployeeApprover::getApproverAt(
+            (int) $budgetRequest->employee_id,
+            EmployeeApprover::typeFor($budgetRequest, 'budget'),
+            (int) ($budgetRequest->current_step ?? 1),
+        );
+
+        return $expected && $expected->id === $user->id ? $expected : null;
+    }
+
+    /** Riwayat penyesuaian item anggaran oleh approver, terbaru lebih dulu. */
+    private function budgetRevisions(BudgetRequest $budgetRequest): array
+    {
+        return $budgetRequest->revisions()->with('editor:id,full_name')->get()->map(fn ($revision) => [
+            'editor' => $revision->editor?->full_name,
+            'step_order' => $revision->step_order,
+            'total_before' => $revision->totalBefore(),
+            'total_after' => $revision->totalAfter(),
+            'changes' => $revision->changes(),
+            'notes' => $revision->notes,
+            'created_at' => $revision->created_at?->toIso8601String(),
+        ])->values()->all();
     }
 
     /**

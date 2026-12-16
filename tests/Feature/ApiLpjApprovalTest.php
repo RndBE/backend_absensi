@@ -892,6 +892,117 @@ class ApiLpjApprovalTest extends TestCase
         $this->respond('editLpjItems', self::FINANCE, ['items' => []], $id);
     }
 
+    // ── dana transfer (finance) ───────────────────────────────────────────────
+
+    public function test_finance_records_the_transferred_money_without_touching_the_realisation(): void
+    {
+        Storage::fake('public');
+        [$id] = $this->lpjWithItems();
+
+        $response = $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => [
+            ['transferred_at' => '2026-12-10', 'amount' => 150000, 'notes' => 'Transfer pertama', 'proof_file' => UploadedFile::fake()->image('tf.jpg')],
+            ['transferred_at' => '2026-12-12', 'amount' => 50000],
+        ]], $id);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $data = $response->getData(true)['data'];
+        $this->assertEquals(200000, $data['total']);
+        $this->assertSame(['2026-12-10', '2026-12-12'], array_column($data['disbursements'], 'transferred_at'));
+        $this->assertTrue($data['disbursements'][0]['proof_is_image']);
+        $this->assertNull($data['disbursements'][1]['proof_url']);
+        $this->assertCount(1, Storage::disk('public')->files('lpj-transfer-bukti'));
+        $this->assertSame(self::FINANCE, (int) DB::table('lpj_disbursements')->value('recorded_by'));
+
+        $this->assertEquals(120000, DB::table('lpjs')->where('id', $id)->value('total_realisasi'), 'realisasi pengaju tetap');
+        $this->assertSame('in_review', Lpj::findOrFail($id)->status, 'belum menyetujui');
+    }
+
+    public function test_saving_the_disbursements_again_updates_adds_and_removes_rows(): void
+    {
+        Storage::fake('public');
+        [$id] = $this->lpjWithItems();
+        $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => [
+            ['transferred_at' => '2026-12-10', 'amount' => 150000, 'proof_file' => UploadedFile::fake()->image('tf.jpg')],
+            ['transferred_at' => '2026-12-12', 'amount' => 50000],
+        ]], $id);
+        [$first, $second] = DB::table('lpj_disbursements')->orderBy('id')->pluck('id')->all();
+
+        $data = $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => [
+            ['id' => $first, 'transferred_at' => '2026-12-11', 'amount' => 175000],
+            ['transferred_at' => '2026-12-13', 'amount' => 25000],
+        ]], $id)->getData(true)['data'];
+
+        $this->assertDatabaseMissing('lpj_disbursements', ['id' => $second]);
+        $this->assertSame('2026-12-11', $data['disbursements'][0]['transferred_at']);
+        $this->assertNotNull($data['disbursements'][0]['proof_url'], 'bukti lama tetap bila tidak diganti');
+        $this->assertEquals(200000, $data['total']);
+
+        $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => []], $id);
+        $this->assertSame(0, DB::table('lpj_disbursements')->count());
+        $this->assertCount(0, Storage::disk('public')->files('lpj-transfer-bukti'), 'bukti ikut terhapus');
+    }
+
+    public function test_the_detail_lists_disbursements_only_for_active_finance(): void
+    {
+        [$id] = $this->lpjWithItems();
+        $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => [
+            ['transferred_at' => '2026-12-10', 'amount' => 150000],
+        ]], $id);
+
+        $finance = $this->invoke('show', self::FINANCE, [], 'lpj', $id)['data'];
+        $this->assertTrue($finance['can_edit_disbursements']);
+        $this->assertCount(1, $finance['disbursements']);
+        $this->assertEquals(150000, $finance['disbursements'][0]['amount']);
+        $this->assertSame('Transportasi', $finance['categories']['transport']);
+
+        $manager = $this->invoke('show', self::MANAGER, [], 'lpj', $id)['data'];
+        $this->assertFalse($manager['can_edit_disbursements']);
+        $this->assertSame([], $manager['disbursements']);
+        $this->assertSame([], $manager['categories']);
+    }
+
+    public function test_nobody_but_active_finance_records_disbursements(): void
+    {
+        [$id] = $this->lpjWithItems();
+
+        foreach ([self::MANAGER, self::OWNER, self::OUTSIDER] as $who) {
+            $response = $this->respond('editLpjDisbursements', $who, ['disbursements' => [
+                ['transferred_at' => '2026-12-10', 'amount' => 1],
+            ]], $id);
+            $this->assertSame(403, $response->getStatusCode(), "employee $who");
+        }
+
+        DB::table('lpjs')->where('id', $id)->update(['status' => 'approved']);
+        $this->assertSame(422, $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => []], $id)->getStatusCode());
+        $this->assertSame(0, DB::table('lpj_disbursements')->count());
+    }
+
+    public function test_a_disbursement_row_of_another_lpj_cannot_be_changed(): void
+    {
+        [$id] = $this->lpjWithItems();
+        $other = $this->lpj(step: 2, status: 'in_review');
+        $foreign = DB::table('lpj_disbursements')->insertGetId([
+            'lpj_id' => $other, 'transferred_at' => '2026-12-01', 'amount' => 10000, 'sort_order' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $response = $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => [
+            ['id' => $foreign, 'transferred_at' => '2026-12-10', 'amount' => 99],
+        ]], $id);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertEquals(10000, DB::table('lpj_disbursements')->where('id', $foreign)->value('amount'));
+    }
+
+    public function test_every_disbursement_row_needs_a_date_and_an_amount(): void
+    {
+        [$id] = $this->lpjWithItems();
+
+        $this->expectException(ValidationException::class);
+
+        $this->respond('editLpjDisbursements', self::FINANCE, ['disbursements' => [['amount' => 5]]], $id);
+    }
+
     // ── monitor (superadmin) ──────────────────────────────────────────────────
 
     public function test_the_monitor_lists_lpjs_with_their_own_approval_chain(): void
@@ -919,6 +1030,8 @@ class ApiLpjApprovalTest extends TestCase
             ['POST', 'api/approvals/lpj/12/reject', 'reject'],
             ['POST', 'api/approvals/lpj/12/transfer-date', 'saveLpjTransferDate'],
             ['POST', 'api/approvals/lpj/12/items', 'editLpjItems'],
+            ['POST', 'api/approvals/lpj/12/disbursements', 'editLpjDisbursements'],
+            ['POST', 'api/approvals/budget/12/items', 'editBudgetItems'],
             ['GET', 'api/approvals/lpj/12/excel-link', 'lpjExcelLink'],
         ] as [$method, $uri, $action]) {
             $route = Route::getRoutes()->match(Request::create('/'.$uri, $method));

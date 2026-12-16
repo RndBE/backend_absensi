@@ -15,12 +15,12 @@ use App\Models\Lpj;
 use App\Models\Notification;
 use App\Models\OvertimeRequest;
 use App\Models\TravelReport;
+use App\Services\BudgetApproverEditor;
 use App\Services\FcmService;
 use App\Services\LpjDisbursementEditor;
 use App\Services\LpjExcelExporter;
 use App\Services\LpjFinanceEditor;
 use App\Support\AssignmentLetterApprovalFlow;
-use App\Support\BudgetItemOwners;
 use App\Support\BudgetSignatureSlots;
 use App\Support\LeaveQuota;
 use Illuminate\Database\Eloquent\Model;
@@ -157,15 +157,7 @@ class ApprovalController extends Controller
 
     public function updateBudget(Request $request, int $id)
     {
-        $validated = $request->validate([
-            'items' => 'required|array|min:1',
-            'items.*.id' => 'nullable|integer',
-            'items.*.type' => 'required|in:'.implode(',', array_keys(EmployeeBudgetRequestController::ITEM_TYPES)),
-            'items.*.description' => 'nullable|string|max:500',
-            'items.*.amount' => 'required|numeric|min:0',
-            'items.*.employee_id' => 'nullable|integer',
-            'notes' => 'nullable|string|max:1000',
-        ]);
+        $validated = $request->validate(BudgetApproverEditor::rules(), BudgetApproverEditor::messages());
 
         /** @var Employee $employee */
         $employee = $request->attributes->get('employee');
@@ -176,96 +168,19 @@ class ApprovalController extends Controller
                 ->with('error', 'Anda bukan approver untuk step ini.');
         }
 
-        $itemOwners = BudgetItemOwners::resolve(
-            $validated['items'],
-            (int) $budgetRequest->employee_id,
-            $budgetRequest->participants()->pluck('employees.id')->all(),
-        );
-
-        $existing = $budgetRequest->items->keyBy('id');
-        $keptIds = collect($validated['items'])->pluck('id')->filter()->map(fn ($itemId) => (int) $itemId);
-
-        if ($keptIds->diff($existing->keys())->isNotEmpty()) {
-            return back()->withInput()->with('error', 'Ada item yang bukan milik pengajuan ini.');
+        try {
+            $revision = BudgetApproverEditor::update($budgetRequest, $employee, $validated['items'], $validated['notes'] ?? null);
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
-        $before = $this->budgetSnapshot($budgetRequest->items);
-
-        DB::transaction(function () use ($budgetRequest, $validated, $existing, $keptIds, $itemOwners) {
-            // Item yang dihapus approver ikut membuang catatan lampirannya, sama seperti edit oleh pengaju.
-            $existing->except($keptIds->all())->each(function ($item) {
-                $item->attachments()->delete();
-                $item->delete();
-            });
-
-            foreach ($validated['items'] as $index => $data) {
-                $values = [
-                    'employee_id' => $itemOwners[$index],
-                    'type' => $data['type'],
-                    'description' => $data['description'] ?? '',
-                    'amount' => (float) $data['amount'],
-                ];
-
-                // Item lama diperbarui di tempat supaya lampiran & id-nya (dipakai LPJ) tetap.
-                filled($data['id'] ?? null)
-                    ? $existing->get((int) $data['id'])->update($values)
-                    : $budgetRequest->items()->create($values);
-            }
-
-            $budgetRequest->recalculateTotal();
-        });
-
-        $after = $this->budgetSnapshot($budgetRequest->items()->with('employee:id,full_name')->get());
-
-        if ($before === $after) {
+        if (! $revision) {
             return redirect()->route('employee.approvals.index')
                 ->with('success', 'Tidak ada perubahan pada item anggaran.');
         }
 
-        $budgetRequest->revisions()->create([
-            'editor_id' => $employee->id,
-            'step_order' => (int) ($budgetRequest->current_step ?? 1),
-            'before' => $before,
-            'after' => $after,
-            'notes' => $validated['notes'] ?? null,
-        ]);
-
-        if ($budgetRequest->employee) {
-            $format = fn (float $amount) => 'Rp '.number_format($amount, 0, ',', '.');
-            $notification = Notification::create([
-                'employee_id' => $budgetRequest->employee_id,
-                'title' => 'Pengajuan Anggaran Disesuaikan',
-                'message' => "{$employee->full_name} menyesuaikan item \"{$budgetRequest->title}\": "
-                    .$format($before['total']).' → '.$format($after['total'])
-                    .(filled($validated['notes'] ?? null) ? ". Catatan: {$validated['notes']}" : ''),
-                'type' => 'info',
-                'reference_type' => BudgetRequest::class,
-                'reference_id' => $budgetRequest->id,
-            ]);
-
-            FcmService::sendToEmployee($budgetRequest->employee, $notification->title, $notification->message);
-        }
-
         return redirect()->route('employee.approvals.index')
             ->with('success', 'Item anggaran disesuaikan. Lanjutkan dengan menyetujui atau menolak pengajuan.');
-    }
-
-    /** @return array{total: float, items: array<int, array{id: int, employee_id: int|null, owner: string|null, type: string, description: string, amount: float}>} */
-    private function budgetSnapshot(Collection $items): array
-    {
-        $rows = $items->sortBy('id')->values()->map(fn ($item) => [
-            'id' => (int) $item->id,
-            'employee_id' => $item->employee_id ? (int) $item->employee_id : null,
-            'owner' => $item->employee?->full_name,
-            'type' => (string) $item->type,
-            'description' => (string) ($item->description ?? ''),
-            'amount' => (float) $item->amount,
-        ])->all();
-
-        return [
-            'total' => (float) array_sum(array_column($rows, 'amount')),
-            'items' => $rows,
-        ];
     }
 
     public function printTravelReport(Request $request, int $id)

@@ -117,6 +117,10 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
     Route::post('/approvals/lpj/{id}/transfer-date', [ApprovalController::class, 'saveLpjTransferDate'])->whereNumber('id');
     // POST (bukan PUT): multipart dengan foto bukti tidak terbaca PHP pada PUT.
     Route::post('/approvals/lpj/{id}/items', [ApprovalController::class, 'editLpjItems'])->whereNumber('id');
+    // Finance step aktif mencatat dana yang ditransfer; tabel sendiri, realisasi pengaju tidak berubah.
+    Route::post('/approvals/lpj/{id}/disbursements', [ApprovalController::class, 'editLpjDisbursements'])->whereNumber('id');
+    // Approver step aktif menyesuaikan item anggaran sebelum memutuskan.
+    Route::post('/approvals/budget/{id}/items', [ApprovalController::class, 'editBudgetItems'])->whereNumber('id');
     Route::get('/approvals/lpj/{id}/excel-link', [ApprovalController::class, 'lpjExcelLink'])->whereNumber('id');
 
     // Budget / Reimbursement
