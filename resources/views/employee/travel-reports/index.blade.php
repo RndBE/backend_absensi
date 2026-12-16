@@ -24,10 +24,9 @@
             <table class="w-full">
                 <thead>
                     <tr>
-                        <th class="px-3 md:px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50">Tujuan</th>
+                        <th class="px-3 md:px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50">Tujuan &amp; Status</th>
                         <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap hidden md:table-cell">Tanggal</th>
                         <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap hidden md:table-cell">Budget</th>
-                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap">Status</th>
                         <th class="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap">Aksi</th>
                     </tr>
                 </thead>
@@ -35,8 +34,22 @@
                     @forelse($reports as $report)
                         <tr class="hover:bg-gray-50">
                             <td class="px-3 md:px-4 py-3.5 border-b border-gray-100 md:min-w-[220px]">
+                                {{-- Status di atas judul (seperti daftar LPJ), supaya tetap terlihat di layar sempit tanpa menggeser tabel. --}}
+                                <div class="flex flex-wrap items-center gap-1 mb-1.5">
+                                    @include('employee.partials.status-badge', ['status' => $report->status])
+                                    @if($report->resubmission_of_id)
+                                        <span class="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-700" title="Pengganti LHP yang ditolak">
+                                            <span class="material-symbols-outlined text-[12px]">history</span> Pengajuan ulang
+                                        </span>
+                                    @endif
+                                    @if($report->is_late)
+                                        <span class="inline-flex items-center gap-0.5 rounded-full bg-red-50 px-2 py-0.5 text-[10.5px] font-bold text-red-600" title="Dikumpulkan melewati batas">
+                                            <span class="material-symbols-outlined text-[12px]">schedule</span> Terlambat
+                                        </span>
+                                    @endif
+                                </div>
                                 <div class="text-[13px] font-bold text-gray-900">{{ $report->destination_city }}</div>
-                                <div class="text-[12px] text-gray-500 mt-0.5">{{ $report->purpose }}</div>
+                                <div class="text-[12px] text-gray-500 mt-0.5 line-clamp-2" title="{{ $report->purpose }}">{{ $report->purpose }}</div>
                                 {{-- HP: kolom Tanggal & Budget disembunyikan, isinya pindah ke sini supaya tabel muat tanpa digeser. --}}
                                 <div class="md:hidden mt-1.5 space-y-0.5 text-[11.5px] text-gray-600">
                                     <div>{{ $report->departure_date?->format('d/m/Y') }} - {{ $report->return_date?->format('d/m/Y') }}</div>
@@ -44,20 +57,7 @@
                                 </div>
                             </td>
                             <td class="hidden md:table-cell px-4 py-3.5 text-[13px] border-b border-gray-100 whitespace-nowrap">{{ $report->departure_date?->format('d/m/Y') }} - {{ $report->return_date?->format('d/m/Y') }}</td>
-                            <td class="hidden md:table-cell px-4 py-3.5 text-[13px] border-b border-gray-100 whitespace-nowrap">{{ $report->budgetRequest?->title ?? '-' }}</td>
-                            <td class="px-2 md:px-4 py-3.5 border-b border-gray-100 md:whitespace-nowrap">
-                                @include('employee.partials.status-badge', ['status' => $report->status])
-                                @if($report->resubmission_of_id)
-                                    <span class="mt-1 md:mt-0 md:ml-1 inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-700" title="Pengganti LHP yang ditolak">
-                                        <span class="material-symbols-outlined text-[12px]">history</span> Pengajuan ulang
-                                    </span>
-                                @endif
-                                @if($report->is_late)
-                                    <span class="mt-1 md:mt-0 md:ml-1 inline-flex items-center gap-0.5 rounded-full bg-red-50 px-2 py-0.5 text-[10.5px] font-bold text-red-600" title="Dikumpulkan melewati batas">
-                                        <span class="material-symbols-outlined text-[12px]">schedule</span> Terlambat
-                                    </span>
-                                @endif
-                            </td>
+                            <td class="hidden md:table-cell px-4 py-3.5 text-[13px] border-b border-gray-100"><div class="line-clamp-2" title="{{ $report->budgetRequest?->title }}">{{ $report->budgetRequest?->title ?? '-' }}</div></td>
                             <td class="px-3 md:px-4 py-3.5 text-right border-b border-gray-100 whitespace-nowrap">
                                 <div class="flex flex-col items-end gap-1.5 md:flex-row md:justify-end">
                                 @if($report->canBeResubmitted())
@@ -74,7 +74,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="text-center py-10 text-[13px] text-gray-400">Belum ada LHP.</td></tr>
+                        <tr><td colspan="4" class="text-center py-10 text-[13px] text-gray-400">Belum ada LHP.</td></tr>
                     @endforelse
                 </tbody>
             </table>

@@ -61,19 +61,26 @@
             <table class="w-full">
                 <thead>
                     <tr>
-                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50">Judul</th>
-                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap">Tipe</th>
-                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap">Nominal</th>
-                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap">Status</th>
-                        <th class="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap">Aksi</th>
+                        <th class="px-3 md:px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50">Judul &amp; Status</th>
+                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap hidden md:table-cell">Tipe</th>
+                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap hidden md:table-cell">Nominal</th>
+                        <th class="px-3 md:px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-200 bg-gray-50 whitespace-nowrap">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($requests as $budgetRequest)
                         <tr class="hover:bg-gray-50">
-                            <td class="px-4 py-3.5 border-b border-gray-100 min-w-[220px]">
+                            <td class="px-3 md:px-4 py-3.5 border-b border-gray-100 md:min-w-[220px]">
+                                {{-- Status di atas judul (seperti daftar LPJ), supaya tetap terlihat di layar sempit tanpa menggeser tabel. --}}
+                                <div class="flex flex-wrap items-center gap-1 mb-1.5">
+                                    @include('employee.partials.status-badge', ['status' => $budgetRequest->status])
+                                </div>
                                 <div class="text-[13px] font-bold text-gray-900">{{ $budgetRequest->title }}</div>
-                                <div class="text-[12px] text-gray-500 mt-0.5">{{ $budgetRequest->description ?: '-' }}</div>
+                                <div class="text-[12px] text-gray-500 mt-0.5 line-clamp-2" title="{{ $budgetRequest->description }}">{{ $budgetRequest->description ?: '-' }}</div>
+                                {{-- HP: kolom Tipe & Nominal disembunyikan, isinya pindah ke sini. --}}
+                                <div class="md:hidden mt-1.5 text-[11.5px] text-gray-600">
+                                    {{ $budgetRequest->type === 'budget' ? 'Budget' : 'Reimbursement' }} · <span class="font-bold text-gray-900">Rp {{ number_format((float) $budgetRequest->total_amount, 0, ',', '.') }}</span>
+                                </div>
                                 @if(in_array($budgetRequest->status, ['approved', 'paid']) && $budgetRequest->return_date && ! ($budgetRequest->has_lhp ?? false))
                                     @php
                                         $rejectedLhp = \App\Models\TravelReport::rejectedAwaitingResubmission($employee->id, $budgetRequest->id);
@@ -95,11 +102,10 @@
                                     @endif
                                 @endif
                             </td>
-                            <td class="px-4 py-3.5 text-[13px] border-b border-gray-100 whitespace-nowrap">{{ $budgetRequest->type === 'budget' ? 'Budget' : 'Reimbursement' }}</td>
-                            <td class="px-4 py-3.5 text-[13px] font-bold text-gray-900 border-b border-gray-100 whitespace-nowrap">Rp {{ number_format((float) $budgetRequest->total_amount, 0, ',', '.') }}</td>
-                            <td class="px-4 py-3.5 border-b border-gray-100 whitespace-nowrap">@include('employee.partials.status-badge', ['status' => $budgetRequest->status])</td>
-                            <td class="px-4 py-3.5 text-right border-b border-gray-100 whitespace-nowrap">
-                                <div class="inline-flex items-center justify-end gap-2">
+                            <td class="hidden md:table-cell px-4 py-3.5 text-[13px] border-b border-gray-100 whitespace-nowrap">{{ $budgetRequest->type === 'budget' ? 'Budget' : 'Reimbursement' }}</td>
+                            <td class="hidden md:table-cell px-4 py-3.5 text-[13px] font-bold text-gray-900 border-b border-gray-100 whitespace-nowrap">Rp {{ number_format((float) $budgetRequest->total_amount, 0, ',', '.') }}</td>
+                            <td class="px-3 md:px-4 py-3.5 text-right border-b border-gray-100 whitespace-nowrap">
+                                <div class="flex flex-col items-end gap-1.5 md:flex-row md:justify-end md:items-center">
                                     <a href="{{ route('employee.budget-requests.show', $budgetRequest->id) }}" class="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100">
                                         <span class="material-symbols-outlined text-[15px]">visibility</span>
                                         Detail
@@ -114,7 +120,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="text-center py-10 text-[13px] text-gray-400">Belum ada pengajuan anggaran.</td></tr>
+                        <tr><td colspan="4" class="text-center py-10 text-[13px] text-gray-400">Belum ada pengajuan anggaran.</td></tr>
                     @endforelse
                 </tbody>
             </table>
