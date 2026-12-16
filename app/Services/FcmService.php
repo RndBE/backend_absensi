@@ -49,7 +49,6 @@ class FcmService
                         'title' => $title,
                         'body' => $body,
                     ],
-                    'data' => array_map('strval', $data),
                     'android' => [
                         'priority' => 'high',
                         'notification' => [
@@ -60,12 +59,29 @@ class FcmService
                 ],
             ];
 
+            // FCM menolak `"data": []` (daftar JSON) dengan 400 "Cannot bind a list to map", dan
+            // semua pemanggil tanpa data (mis. kabar disetujui/ditolak ke pemohon) gagal karenanya.
+            // Kirim `data` hanya bila ada isinya; nilainya harus teks.
+            if ($data !== []) {
+                $message['message']['data'] = array_map('strval', $data);
+            }
+
             $response = self::http()->withHeaders([
                 'Authorization' => 'Bearer ' . $accessToken,
                 'Content-Type' => 'application/json',
             ])->post($url, $message);
 
             if ($response->failed()) {
+                // 404 UNREGISTERED = token tidak terdaftar lagi (app dihapus, data app dibersihkan, atau login di
+                // HP lain). Hapus supaya tidak dikirimi terus; app mendaftarkan token baru saat dibuka.
+                if ($response->status() === 404 && str_contains($response->body(), 'UNREGISTERED')) {
+                    // toBase(): jangan ubah updated_at karyawan hanya karena tokennya mati.
+                    $cleared = Employee::where('fcm_token', $fcmToken)->toBase()->update(['fcm_token' => null]);
+                    Log::info('FCM: token no longer registered, cleared', ['employees' => $cleared]);
+
+                    return false;
+                }
+
                 Log::error('FCM send failed', [
                     'status' => $response->status(),
                     'body' => $response->body(),
