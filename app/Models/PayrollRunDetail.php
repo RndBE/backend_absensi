@@ -53,13 +53,13 @@ class PayrollRunDetail extends Model
     public function scopeVisibleToEmployee(Builder $query): Builder
     {
         return $query
-            ->whereHas('payrollRun', fn ($q) => $q->whereIn('status', PayrollRun::EMPLOYEE_VISIBLE_STATUSES))
+            ->whereHas('payrollRun', fn ($q) => $q->visibleToEmployees())
             ->where('is_held', false);
     }
 
     public function isVisibleToEmployee(): bool
     {
-        return in_array($this->payrollRun?->status, PayrollRun::EMPLOYEE_VISIBLE_STATUSES, true)
+        return (bool) $this->payrollRun?->isVisibleToEmployees()
             && ! $this->is_held;
     }
 

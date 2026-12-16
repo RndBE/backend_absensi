@@ -483,7 +483,9 @@ class PayrollRunController extends Controller
             return back()->with('error', 'Hanya payroll locked yang bisa di-unlock.');
         }
 
-        $run->update(['status' => 'finalized', 'locked_at' => null]);
+        // Unlock selalu kembali ke finalized (belum di-publish), jadi tanggal publish ikut
+        // dihapus. Tanpa ini, lock berikutnya tanpa Publish ulang akan menampilkan slip lagi.
+        $run->update(['status' => 'finalized', 'locked_at' => null, 'published_at' => null]);
         $this->logAction($run, 'unlocked', $admin->id);
 
         return back()->with('success', 'Payroll berhasil di-unlock.');

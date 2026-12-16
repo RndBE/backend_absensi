@@ -62,6 +62,53 @@ class PayrollHoldSlipTest extends TestCase
         $this->assertTrue(PayrollLog::where('payroll_run_id', $run->id)->where('action', 'held')->exists());
     }
 
+    public function test_locking_a_run_before_publish_does_not_show_slips_to_employees(): void
+    {
+        Queue::fake();
+        [$run, $first] = $this->finalizedRunWithTwoSlips();
+
+        (new PayrollRunController)->lock($run->id);
+
+        $this->assertSame('locked', $run->fresh()->status);
+        $this->assertSame([], PayrollRunDetail::visibleToEmployee()->pluck('id')->all());
+        $this->assertFalse($first->fresh()->isVisibleToEmployee());
+        Queue::assertNothingPushed();
+
+        (new PayrollRunController)->unlock($run->id);
+        (new PayrollRunController)->publish($run->id);
+
+        $this->assertCount(2, PayrollRunDetail::visibleToEmployee()->get());
+        $this->assertTrue($first->fresh()->isVisibleToEmployee());
+    }
+
+    public function test_a_published_run_stays_visible_after_lock(): void
+    {
+        Queue::fake();
+        [$run] = $this->finalizedRunWithTwoSlips();
+
+        (new PayrollRunController)->publish($run->id);
+        (new PayrollRunController)->lock($run->id);
+
+        $this->assertSame('locked', $run->fresh()->status);
+        $this->assertCount(2, PayrollRunDetail::visibleToEmployee()->get());
+    }
+
+    public function test_unlocking_a_published_run_needs_a_new_publish_before_slips_show_again(): void
+    {
+        Queue::fake();
+        [$run] = $this->finalizedRunWithTwoSlips();
+        (new PayrollRunController)->publish($run->id);
+        (new PayrollRunController)->lock($run->id);
+
+        (new PayrollRunController)->unlock($run->id);
+        $this->assertSame('finalized', $run->fresh()->status);
+        $this->assertNull($run->fresh()->published_at);
+
+        // Lock lagi untuk diperiksa (mis. sesudah reopen dan regenerate): belum boleh tampil.
+        (new PayrollRunController)->lock($run->id);
+        $this->assertSame([], PayrollRunDetail::visibleToEmployee()->pluck('id')->all());
+    }
+
     public function test_releasing_on_a_published_run_shows_the_slip_and_sends_its_email(): void
     {
         Queue::fake();
