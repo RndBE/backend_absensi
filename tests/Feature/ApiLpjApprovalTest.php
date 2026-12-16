@@ -115,6 +115,7 @@ class ApiLpjApprovalTest extends TestCase
         Schema::create('lpjs', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('budget_request_id');
+            $table->unsignedBigInteger('resubmission_of_id')->nullable();
             $table->unsignedBigInteger('travel_report_id')->nullable();
             $table->unsignedBigInteger('employee_id');
             $table->string('nomor_lpj')->nullable();
@@ -277,6 +278,21 @@ class ApiLpjApprovalTest extends TestCase
         $this->assertSame(1, $logs[0]['step_order']);
         $this->assertSame('Nota lengkap', $logs[0]['notes']);
         $this->assertSame('Budi Atasan', $logs[0]['approver']['full_name']);
+    }
+
+    public function test_the_detail_of_a_resubmitted_lpj_carries_why_the_previous_one_was_rejected(): void
+    {
+        $old = $this->lpj(status: 'rejected');
+        $this->log($old, self::MANAGER, 'rejected', 1, 'Nota parkir belum ada');
+        $new = $this->lpj();
+        DB::table('lpjs')->where('id', $new)->update(['resubmission_of_id' => $old]);
+
+        $info = $this->invoke('show', self::MANAGER, [], 'lpj', $new)['data']['resubmission_info'];
+
+        $this->assertSame($old, $info['id']);
+        $this->assertSame('Nota parkir belum ada', $info['rejection_notes']);
+        $this->assertSame('Budi Atasan', $info['rejected_by']);
+        $this->assertNull($this->invoke('show', self::MANAGER, [], 'lpj', $old)['data']['resubmission_info']);
     }
 
     public function test_the_transfer_date_comes_as_a_plain_date(): void

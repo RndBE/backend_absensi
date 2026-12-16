@@ -92,6 +92,7 @@ class ApiLpjTest extends TestCase
         Schema::create('lpjs', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('budget_request_id');
+            $table->unsignedBigInteger('resubmission_of_id')->nullable();
             $table->unsignedBigInteger('travel_report_id')->nullable();
             $table->unsignedBigInteger('employee_id');
             $table->string('nomor_lpj')->nullable();
@@ -775,6 +776,129 @@ class ApiLpjTest extends TestCase
     // ── bantuan ───────────────────────────────────────────────────────────────
 
     /** Nilai uang harus angka JSON (bukan teks desimal seperti "50000.00"), supaya app tidak perlu menebak. */
+    // ── ajukan ulang ─────────────────────────────────────────────────────────
+
+    public function test_a_rejected_lpj_offers_resubmission_with_the_rejection_and_its_rows(): void
+    {
+        $budget = $this->budget(self::ME, 'Perjalanan Surabaya');
+        $old = $this->rejectedLpjWithProofs($budget);
+
+        $data = $this->invoke('show', $this->listRequest(self::ME), $old)['data'];
+
+        $this->assertTrue($data['can_resubmit']);
+        $this->assertFalse($data['has_resubmission']);
+        $this->assertNull($data['resubmission']);
+        $this->assertSame('Nota makan belum ada', $data['approval_logs'][0]['notes']);
+        $this->assertNotNull($data['items'][0]['id'], 'app memakai id baris sebagai source_item_id');
+
+        $row = collect($this->invoke('index', $this->listRequest(self::ME))['data'])->firstWhere('id', $old);
+        $this->assertTrue($row['can_resubmit']);
+    }
+
+    public function test_resubmitting_creates_a_new_pending_lpj_that_refers_to_the_rejected_one(): void
+    {
+        $budget = $this->budget(self::ME, 'Perjalanan Surabaya', total: 500000);
+        $old = $this->rejectedLpjWithProofs($budget);
+        $oldItems = DB::table('lpj_items')->where('lpj_id', $old)->orderBy('sort_order')->get();
+
+        $response = $this->store(
+            [
+                'resubmission_of_id' => $old,
+                // Anggaran dari app diabaikan: pengajuan ulang selalu ikut anggaran LPJ lama.
+                'budget_request_id' => $this->budget(self::ME, 'Anggaran lain'),
+                'nomor_lpj' => 'LPJ/2',
+                'items' => [
+                    ['kategori' => 'transport', 'uraian' => 'Tiket kereta', 'realisasi' => 250000, 'source_item_id' => $oldItems[0]->id],
+                    ['kategori' => 'meal', 'uraian' => 'Makan', 'realisasi' => 100000, 'source_item_id' => $oldItems[1]->id, 'remove_bukti' => '1'],
+                    ['kategori' => 'lainnya', 'uraian' => 'Parkir', 'realisasi' => 5000, 'source_item_id' => $oldItems[1]->id],
+                ],
+            ],
+            ['items' => [2 => ['bukti_file' => UploadedFile::fake()->create('parkir.jpg', 20, 'image/jpeg')]]],
+        );
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertSame('LPJ berhasil diajukan ulang', $response->getData(true)['message']);
+
+        $new = Lpj::with('items')->latest('id')->firstOrFail();
+        $this->assertSame($old, $new->resubmission_of_id);
+        $this->assertSame($budget, $new->budget_request_id);
+        $this->assertSame('pending', $new->status);
+        $this->assertSame(1, $new->current_step);
+
+        $kept = $new->items[0]->bukti_file;
+        $this->assertNotNull($kept);
+        $this->assertNotSame($oldItems[0]->bukti_file, $kept, 'bukti lama disalin, bukan dipakai bersama');
+        Storage::disk('public')->assertExists($kept);
+        Storage::disk('public')->assertExists($oldItems[0]->bukti_file);
+        $this->assertNull($new->items[1]->bukti_file, 'remove_bukti membuang bukti lama');
+        $this->assertStringEndsWith('.jpg', $new->items[2]->bukti_file, 'bukti baru menang atas bukti lama');
+
+        $old = Lpj::findOrFail($old);
+        $this->assertSame('rejected', $old->status, 'LPJ lama tetap arsip');
+        $this->assertFalse($old->canBeResubmitted());
+
+        $notification = DB::table('notifications')->latest('id')->first();
+        $this->assertSame('Pengajuan Ulang LPJ', $notification->title);
+        $this->assertSame('Shandy mengajukan ulang LPJ untuk Perjalanan Surabaya', $notification->message);
+
+        $data = $this->invoke('show', $this->listRequest(self::ME), $old->id)['data'];
+        $this->assertFalse($data['can_resubmit']);
+        $this->assertTrue($data['has_resubmission']);
+        $this->assertSame($new->id, $data['resubmission']['id']);
+        $this->assertSame($old->id, $this->invoke('show', $this->listRequest(self::ME), $new->id)['data']['resubmission_of']['id']);
+    }
+
+    public function test_an_lpj_can_be_resubmitted_only_once_and_only_by_its_author_when_rejected(): void
+    {
+        $budget = $this->budget(self::ME, 'Perjalanan Surabaya');
+        $old = $this->rejectedLpjWithProofs($budget);
+        $body = ['resubmission_of_id' => $old, 'items' => [['kategori' => 'meal', 'uraian' => 'Makan', 'realisasi' => 1000]]];
+
+        $this->assertSame(422, $this->store($body, as: self::OTHER)->getStatusCode(), 'bukan pembuatnya');
+        $this->assertSame(201, $this->store($body)->getStatusCode());
+        $second = $this->store($body);
+        $this->assertSame(422, $second->getStatusCode(), 'sudah pernah diajukan ulang');
+        $this->assertStringContainsString('tidak bisa diajukan ulang', $second->getData(true)['message']);
+
+        $pending = $this->lpj($this->budget(self::ME, 'Lain'), self::ME, '2026-10-20 08:00:00');
+        $this->assertSame(422, $this->store(['resubmission_of_id' => $pending] + $body)->getStatusCode(), 'belum ditolak');
+        $this->assertSame(1, Lpj::where('resubmission_of_id', $old)->count(), 'hanya satu pengganti yang tercipta');
+    }
+
+    public function test_resubmission_is_refused_when_the_budget_is_no_longer_approved(): void
+    {
+        $budget = $this->budget(self::ME, 'Perjalanan Surabaya');
+        $old = $this->rejectedLpjWithProofs($budget);
+        DB::table('budget_requests')->where('id', $budget)->update(['status' => 'rejected']);
+
+        $response = $this->store(['resubmission_of_id' => $old, 'items' => [['kategori' => 'meal', 'uraian' => 'Makan', 'realisasi' => 1000]]]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertStringContainsString('sudah tidak berstatus disetujui', $response->getData(true)['message']);
+        $this->assertSame(1, Lpj::count());
+    }
+
+    private function rejectedLpjWithProofs(int $budgetId): int
+    {
+        $id = $this->lpj($budgetId, self::ME, '2026-10-20 08:00:00');
+        DB::table('lpjs')->where('id', $id)->update(['status' => 'rejected']);
+        Storage::disk('public')->put('lpj-bukti/tiket.jpg', 'tiket');
+        Storage::disk('public')->put('lpj-bukti/nota.jpg', 'nota');
+        DB::table('lpj_items')->insert([
+            ['lpj_id' => $id, 'uraian' => 'Tiket kereta', 'kategori' => 'transport', 'realisasi' => 250000,
+                'bukti_file' => 'lpj-bukti/tiket.jpg', 'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()],
+            ['lpj_id' => $id, 'uraian' => 'Makan', 'kategori' => 'meal', 'realisasi' => 100000,
+                'bukti_file' => 'lpj-bukti/nota.jpg', 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('approval_logs')->insert([
+            'approvable_type' => Lpj::class, 'approvable_id' => $id, 'approver_id' => self::APPROVER,
+            'action' => 'rejected', 'step_order' => 1, 'notes' => 'Nota makan belum ada',
+            'created_at' => '2026-10-21 09:00:00', 'updated_at' => '2026-10-21 09:00:00',
+        ]);
+
+        return $id;
+    }
+
     private function assertNumber(float|int $expected, mixed $actual): void
     {
         $this->assertTrue(is_int($actual) || is_float($actual), 'harus angka, bukan teks: '.var_export($actual, true));

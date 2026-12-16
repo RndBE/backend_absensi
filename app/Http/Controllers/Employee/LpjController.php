@@ -12,10 +12,10 @@ use App\Models\TravelReport;
 use App\Services\FcmService;
 use App\Services\LpjExcelExporter;
 use App\Support\LpjEligibility;
+use App\Support\LpjResubmission;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class LpjController extends Controller
 {
@@ -190,16 +190,9 @@ class LpjController extends Controller
                 if (isset($itemData['bukti_file']) && $itemData['bukti_file'] instanceof \Illuminate\Http\UploadedFile) {
                     $buktFile = $itemData['bukti_file']->store('lpj-bukti', 'public');
                     $storedFiles[] = $buktFile;
-                } elseif ($sourceItems->has((int) ($itemData['source_item_id'] ?? 0))
-                    && ! filter_var($itemData['remove_bukti'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
-                    // Bukti lama dipertahankan: disalin, bukan dipakai bersama, karena LPJ lama
-                    // tetap arsip dan filenya tidak boleh ikut hilang bila LPJ baru dihapus.
-                    $sourceFile = $sourceItems->get((int) $itemData['source_item_id'])->bukti_file;
-                    if ($sourceFile && Storage::disk('public')->exists($sourceFile)) {
-                        $buktFile = 'lpj-bukti/'.Str::uuid().'.'.pathinfo($sourceFile, PATHINFO_EXTENSION);
-                        Storage::disk('public')->copy($sourceFile, $buktFile);
-                        $storedFiles[] = $buktFile;
-                    }
+                } elseif ($buktFile = LpjResubmission::copyProof($sourceItems, $itemData)) {
+                    // Bukti lama dipertahankan: disalin, bukan dipakai bersama (lihat LpjResubmission).
+                    $storedFiles[] = $buktFile;
                 }
 
                 $lpj->items()->create([

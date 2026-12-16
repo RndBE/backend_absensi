@@ -10,6 +10,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -582,6 +583,121 @@ class ApiTravelReportApprovalTest extends TestCase
             'title' => 'Pengajuan Ulang LHP',
             'reference_id' => $newId,
         ]);
+    }
+
+    public function test_resubmitting_from_the_app_keeps_the_old_photos_it_chose(): void
+    {
+        Storage::fake('public');
+        $this->rejectedLhpWithPhotos();
+
+        $newId = $this->resubmitFromApp([
+            ['date' => '2026-06-01', 'description' => 'Inspeksi area', 'existing_documents' => [41, 42], 'remove_documents' => [42]],
+            ['date' => '2026-06-02', 'description' => 'Rapat penutupan', 'existing_documents' => []],
+        ]);
+
+        $report = TravelReport::with('activities', 'documents')->findOrFail($newId);
+        $this->assertSame(20, $report->resubmission_of_id);
+        $firstActivity = $report->activities->firstWhere('sort_order', 0);
+
+        $activityPhotos = $report->documents->where('travel_report_activity_id', $firstActivity->id);
+        $this->assertCount(1, $activityPhotos, 'foto yang dicentang Hapus tidak ikut');
+        $this->assertSame('Foto 41', $activityPhotos->first()->caption);
+        $this->assertNotSame('travel-report-docs/old-41.jpg', $activityPhotos->first()->file_path, 'disalin, bukan dipakai bersama');
+        Storage::disk('public')->assertExists($activityPhotos->first()->file_path);
+        Storage::disk('public')->assertExists('travel-report-docs/old-41.jpg');
+
+        $this->assertCount(1, $report->documents->whereNull('travel_report_activity_id'), 'dokumentasi umum selalu ikut');
+        $this->assertCount(2, $report->documents);
+    }
+
+    public function test_an_older_app_that_sends_no_photo_choice_gets_no_copied_photos(): void
+    {
+        Storage::fake('public');
+        $this->rejectedLhpWithPhotos();
+
+        $newId = $this->resubmitFromApp([['date' => '2026-06-01', 'description' => 'Inspeksi area']]);
+
+        $this->assertSame(0, DB::table('travel_report_documents')->where('travel_report_id', $newId)->count());
+    }
+
+    public function test_the_approval_detail_tells_the_approver_why_the_previous_lhp_was_rejected(): void
+    {
+        Storage::fake('public');
+        $this->rejectedLhpWithPhotos();
+        DB::table('approval_logs')->insert([
+            'approvable_type' => TravelReport::class, 'approvable_id' => 20, 'approver_id' => 2,
+            'action' => 'rejected', 'step_order' => 1, 'notes' => 'Foto kegiatan kurang',
+            'created_at' => '2026-06-03 09:00:00', 'updated_at' => '2026-06-03 09:00:00',
+        ]);
+        $newId = $this->resubmitFromApp([['date' => '2026-06-01', 'description' => 'Inspeksi area']]);
+
+        $data = app(ApprovalController::class)
+            ->show(Request::create("/api/approvals/travel_report/{$newId}", 'GET'), 'travel_report', $newId)
+            ->getData(true)['data'];
+
+        $this->assertSame(20, $data['resubmission_info']['id']);
+        $this->assertSame('Foto kegiatan kurang', $data['resubmission_info']['rejection_notes']);
+        $this->assertSame(DB::table('employees')->where('id', 2)->value('full_name'), $data['resubmission_info']['rejected_by']);
+        $this->assertArrayNotHasKey('resubmission_of', $data, 'LHP lama tidak ikut dikirim utuh');
+
+        $first = app(ApprovalController::class)
+            ->show(Request::create('/api/approvals/travel_report/20', 'GET'), 'travel_report', 20)
+            ->getData(true)['data'];
+        $this->assertNull($first['resubmission_info'], 'LHP biasa bukan pengajuan ulang');
+    }
+
+    private function rejectedLhpWithPhotos(): void
+    {
+        DB::table('budget_requests')->insert([
+            'id' => 9, 'employee_id' => 1, 'title' => 'Audit Surabaya', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('travel_reports')->insert([
+            'id' => 20, 'employee_id' => 1, 'budget_request_id' => 9, 'destination_city' => 'Surabaya',
+            'departure_date' => '2026-06-01', 'return_date' => '2026-06-02', 'purpose' => 'Audit HSE', 'conclusion' => 'Aman',
+            'status' => 'rejected', 'current_step' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('travel_report_activities')->insert([
+            'id' => 30, 'travel_report_id' => 20, 'activity_date' => '2026-06-01', 'description' => 'Inspeksi area',
+            'sort_order' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ([41 => 30, 42 => 30, 43 => null] as $docId => $activityId) {
+            Storage::disk('public')->put("travel-report-docs/old-{$docId}.jpg", 'foto');
+            DB::table('travel_report_documents')->insert([
+                'id' => $docId, 'travel_report_id' => 20, 'travel_report_activity_id' => $activityId,
+                'file_path' => "travel-report-docs/old-{$docId}.jpg", 'caption' => "Foto {$docId}",
+                'sort_order' => $docId, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    }
+
+    private function resubmitFromApp(array $activities): int
+    {
+        if (! Schema::hasTable('lpjs')) {
+            Schema::create('lpjs', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('budget_request_id');
+                $table->unsignedBigInteger('travel_report_id')->nullable();
+                $table->unsignedBigInteger('employee_id');
+                $table->timestamps();
+            });
+        }
+
+        $request = Request::create('/api/travel-reports', 'POST', [
+            'budget_request_id' => 9,
+            'resubmission_of_id' => 20,
+            'destination_city' => 'Surabaya',
+            'departure_date' => '2026-06-01',
+            'return_date' => '2026-06-02',
+            'purpose' => 'Audit HSE',
+            'conclusion' => 'Aman, foto dilengkapi',
+            'activities' => json_encode($activities),
+        ]);
+        $request->setUserResolver(fn () => Employee::findOrFail(1));
+
+        $payload = app(TravelReportController::class)->store($request)->getData(true);
+        $this->assertTrue($payload['success'], $payload['message'] ?? '');
+
+        return (int) $payload['data']['id'];
     }
 
     public function test_rejecting_travel_report_requires_reason(): void

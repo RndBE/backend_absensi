@@ -197,6 +197,19 @@ class TravelReportController extends Controller
                 }
             }
 
+            // Foto lama ikut ke LHP pengganti hanya bila app mengirim pilihan foto per kegiatan
+            // (existing_documents/remove_documents, kontrak yang sama dengan form portal). App
+            // versi lama tidak mengirimnya dan pengajunya sudah mengunggah ulang foto, jadi
+            // tidak disalin supaya tidak dobel.
+            if ($resubmissionOf && is_array($activitiesData)
+                && collect($activitiesData)->contains(fn ($activity) => is_array($activity) && array_key_exists('existing_documents', $activity))) {
+                TravelReportResubmission::copyDocuments(
+                    $resubmissionOf,
+                    $report,
+                    TravelReportResubmission::keptDocumentsByRow($activitiesData),
+                );
+            }
+
             DB::commit();
 
             $firstApprover = EmployeeApprover::getApproverAt($employee->id, 'travel_report', 1);

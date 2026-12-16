@@ -22,6 +22,7 @@ use App\Support\AssignmentLetterPresenter;
 use App\Support\BudgetSignatureSlots;
 use App\Support\LeaveQuota;
 use App\Support\LpjPresenter;
+use App\Support\ResubmissionInfo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -257,6 +258,11 @@ class ApprovalController extends Controller
         }
 
         $item = $modelClass::with($relations)->findOrFail($id);
+
+        if ($modelClass === TravelReport::class) {
+            // Pengajuan ulang: approver perlu tahu alasan penolakan sebelumnya.
+            $item->setAttribute('resubmission_info', ResubmissionInfo::for($item));
+        }
 
         return response()->json(['success' => true, 'data' => $item]);
     }
@@ -527,6 +533,7 @@ class ApprovalController extends Controller
             'success' => true,
             'data' => [
                 ...LpjPresenter::detail($lpj),
+                'resubmission_info' => ResubmissionInfo::for($lpj),
                 'employee' => [
                     'id' => $lpj->employee?->id,
                     'full_name' => $lpj->employee?->full_name,
