@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Services\WorkAnniversaryService;
 use App\Support\HrContact;
+use App\Support\LiveLocation;
 use App\Support\WebClockin;
 use Illuminate\Http\Request;
 
@@ -25,6 +26,8 @@ class AttendanceSettingController extends Controller
         WebClockin::KEY_ENABLED => '1',
         WebClockin::KEY_ANDROID_URL => WebClockin::DEFAULT_ANDROID_URL,
         WebClockin::KEY_IOS_URL => WebClockin::DEFAULT_IOS_URL,
+        LiveLocation::KEY_ENABLED => '0',
+        LiveLocation::KEY_INTERVAL => '10',
         'clockin_reminder_enabled' => '0',
         'clockin_reminder_before' => '15',
         'auto_clockout_enabled' => '0',
@@ -92,7 +95,11 @@ class AttendanceSettingController extends Controller
             HrContact::KEY_EMAIL => 'nullable|email|max:255',
             WebClockin::KEY_ANDROID_URL => 'nullable|url:http,https|max:500',
             WebClockin::KEY_IOS_URL => 'nullable|url:http,https|max:500',
+            LiveLocation::KEY_INTERVAL => 'nullable|integer|min:'.LiveLocation::MIN_INTERVAL.'|max:'.LiveLocation::MAX_INTERVAL,
         ], [
+            LiveLocation::KEY_INTERVAL.'.min' => 'Interval Live Location paling cepat '.LiveLocation::MIN_INTERVAL.' menit.',
+            LiveLocation::KEY_INTERVAL.'.max' => 'Interval Live Location paling lama '.LiveLocation::MAX_INTERVAL.' menit.',
+            LiveLocation::KEY_INTERVAL.'.integer' => 'Interval Live Location harus berupa menit bulat.',
             WebClockin::KEY_ANDROID_URL.'.url' => 'Tautan unduh Android harus berupa alamat web (diawali https://).',
             WebClockin::KEY_IOS_URL.'.url' => 'Tautan unduh iPhone harus berupa alamat web (diawali https://).',
             'anniversary_milestones.regex' => 'Kelipatan tahun harus berupa angka dipisah koma, contoh: 1,3,5,10.',
@@ -105,6 +112,7 @@ class AttendanceSettingController extends Controller
             'clockin_reminder_enabled', 'auto_clockout_enabled',
             'face_verification_enabled', 'lpj_reminder_enabled',
             'lhp_reminder_enabled', 'anniversary_greeting_enabled',
+            LiveLocation::KEY_ENABLED,
         ];
 
         $textKeys = [
@@ -115,6 +123,7 @@ class AttendanceSettingController extends Controller
             'lhp_reminder_after_days', 'lhp_reminder_before_days', 'lhp_reminder_time',
             'anniversary_greeting_time',
             WebClockin::KEY_ANDROID_URL, WebClockin::KEY_IOS_URL,
+            LiveLocation::KEY_INTERVAL,
         ];
 
         foreach ($booleanKeys as $key) {

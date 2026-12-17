@@ -211,6 +211,7 @@
                             @if(($ot->break_duration ?? 0) > 0)
                                 <div class="text-[11px] text-amber-600">Break: {{ $ot->break_duration }}m</div>
                             @endif
+                            @include('partials.overtime-location-evidence', ['evidence' => $ot->location_evidence, 'mapTitle' => 'Lembur '.($ot->employee->full_name ?? '').' · '.$ot->date->format('d/m/Y')])
                         </td>
                         <td class="px-4 py-3.5 text-[13px] text-gray-600 border-b border-gray-100 max-w-[200px]">{{ Str::limit($ot->reason, 60) }}</td>
                         <td class="px-4 py-3.5 border-b border-gray-100">
@@ -607,4 +608,7 @@
         @endif
     </div>
 </div>
+@if($tab === 'overtime')
+    @include('partials.overtime-location-map')
+@endif
 @endsection

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Attendance extends Model
 {
@@ -54,5 +55,11 @@ class Attendance extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'reviewed_by');
+    }
+
+    /** Titik Live Location selama presensi ini berjalan. */
+    public function locationPings(): HasMany
+    {
+        return $this->hasMany(AttendanceLocationPing::class);
     }
 }

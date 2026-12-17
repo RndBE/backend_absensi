@@ -287,6 +287,10 @@ Route::prefix('admin')->name('admin.')->middleware([
 
     // Attendance
     Route::get('/attendance/realtime', [AttendanceController::class, 'realtime'])->name('attendance.realtime');
+    Route::get('/attendance/live-locations', [AttendanceController::class, 'liveLocations'])->name('attendance.live-locations');
+    Route::get('/attendance/{id}/location-trail', [AttendanceController::class, 'locationTrail'])
+        ->whereNumber('id')
+        ->name('attendance.location-trail');
     Route::get('/attendance/history', [AttendanceController::class, 'history'])->name('attendance.history');
     Route::post('/attendance/{id}/security-review/approve', [AttendanceController::class, 'approveSecurityReview'])
         ->middleware(AdminPermissionMiddleware::class.':attendance.manage')

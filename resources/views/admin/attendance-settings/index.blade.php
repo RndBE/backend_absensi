@@ -182,6 +182,34 @@
                     </div>
                     <div class="text-[10px] text-gray-400">Muncul di dashboard portal karyawan saat clock in/out dari portal ditutup.</div>
                 </div>
+
+                {{-- Live Location --}}
+                <label class="flex items-center justify-between p-3.5 rounded-lg border border-gray-100 hover:bg-gray-50 transition-all cursor-pointer group">
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined text-[20px] text-gray-400 group-hover:text-indigo-500 transition-colors">my_location</span>
+                        <div>
+                            <div class="text-[13px] font-semibold text-gray-800">Live Location</div>
+                            <div class="text-[11px] text-gray-400">Aplikasi Android mengirim lokasi karyawan berkala dari clock in sampai clock out (paling lama {{ \App\Support\LiveLocation::MAX_SESSION_HOURS }} jam; yang belum clock out {{ \App\Support\LiveLocation::GRACE_HOURS }} jam sesudah jam pulang diingatkan sekali). Lihat di Realtime Presensi. Tidak berlaku untuk role superadmin dan job level 1 (Direktur).</div>
+                        </div>
+                    </div>
+                    <input type="checkbox" name="{{ \App\Support\LiveLocation::KEY_ENABLED }}" value="1" {{ $settings[\App\Support\LiveLocation::KEY_ENABLED] == '1' ? 'checked' : '' }}
+                        class="w-5 h-5 accent-indigo-500 rounded cursor-pointer">
+                </label>
+
+                <div class="ml-8 p-3 rounded-lg border border-dashed border-gray-200">
+                    <label class="block text-[12px] font-semibold text-gray-700 mb-1">
+                        Kirim lokasi tiap
+                        <span class="text-gray-400 font-normal">— {{ \App\Support\LiveLocation::MIN_INTERVAL }} sampai {{ \App\Support\LiveLocation::MAX_INTERVAL }} menit</span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" name="{{ \App\Support\LiveLocation::KEY_INTERVAL }}"
+                            value="{{ old(\App\Support\LiveLocation::KEY_INTERVAL, $settings[\App\Support\LiveLocation::KEY_INTERVAL]) }}"
+                            min="{{ \App\Support\LiveLocation::MIN_INTERVAL }}" max="{{ \App\Support\LiveLocation::MAX_INTERVAL }}" step="1"
+                            class="w-24 px-3 py-2 text-[12px] border border-gray-300 rounded-lg outline-none focus:border-indigo-500 transition-all">
+                        <span class="text-[12px] text-gray-500">menit</span>
+                    </div>
+                    <div class="text-[10px] text-gray-400 mt-1.5">Makin jarang makin hemat baterai. GPS hanya menyala beberapa detik tiap pengambilan.</div>
+                </div>
             </div>
         </div>
 

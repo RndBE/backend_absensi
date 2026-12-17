@@ -10,6 +10,7 @@ use App\Models\ScheduleAssignment;
 use App\Models\Setting;
 use App\Support\AttendanceOpenShift;
 use App\Support\DashboardTimeline;
+use App\Support\LiveLocation;
 use App\Support\TeamAttendanceScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -151,6 +152,8 @@ class DashboardController extends Controller
                     'office_radius_meters' => (int) Setting::getValue('office_radius_meters', '100'),
                     'require_photo' => Setting::getValue('require_photo', '1') === '1',
                     'allow_remote_clockin' => Setting::getValue('allow_remote_clockin', '0') === '1',
+                    // Aplikasi menyalakan Live Location sesudah clock in bila HR mengaktifkannya.
+                    ...LiveLocation::appSettings($employee),
                 ],
                 'team_members' => $teamMembers,
                 'absent_today' => $absentToday,

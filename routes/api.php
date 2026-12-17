@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\ApprovalHistoryController;
 use App\Http\Controllers\Api\AssignmentLetterApprovalController;
 use App\Http\Controllers\Api\AssignmentLetterController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\AttendanceLocationPingController;
 use App\Http\Controllers\Api\AttendanceRequestController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BudgetController;
@@ -79,6 +80,9 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
     Route::get('/attendance/history', [AttendanceController::class, 'history']);
     Route::get('/attendance/recap', [AttendanceController::class, 'recap']);
     Route::get('/attendance/schedule', [AttendanceController::class, 'schedule']);
+    // Live Location: titik lokasi berkala antara clock in dan clock out.
+    Route::post('/attendance/location-pings', [AttendanceLocationPingController::class, 'store'])
+        ->middleware('throttle:30,1');
     Route::get('/attendance/{id}', [AttendanceController::class, 'show']);
 
     // Attendance Requests (Pengajuan Presensi)

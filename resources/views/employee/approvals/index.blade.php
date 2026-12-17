@@ -476,6 +476,10 @@
                         </div>
                     </div>
 
+                    @if($type === 'overtime')
+                        @include('partials.overtime-location-evidence', ['evidence' => $request->location_evidence, 'mapTitle' => 'Lembur '.($request->employee->full_name ?? '').' · '.$request->date?->format('d/m/Y')])
+                    @endif
+
                     @if(in_array($type, ['leave', 'overtime', 'budget', 'travel_report'], true) && $request->attachments->isNotEmpty())
                     <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
                         <div class="text-[11px] font-bold uppercase text-gray-400">Lampiran</div>
@@ -583,4 +587,7 @@
     </section>
     @endif
 </div>
+@if($tab === 'pending')
+    @include('partials.overtime-location-map')
+@endif
 @endsection

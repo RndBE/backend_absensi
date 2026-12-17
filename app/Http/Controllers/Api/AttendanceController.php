@@ -18,6 +18,7 @@ use App\Support\AttendanceOpenShift;
 use App\Support\AttendanceLateExcuse;
 use App\Support\MonthlyAttendance;
 use App\Support\AttendanceLeaveSync;
+use App\Support\LiveLocation;
 use App\Support\WebClockin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -793,6 +794,7 @@ class AttendanceController extends Controller
                 'remote_requires_notes' => Setting::getValue('remote_requires_notes', '1') === '1',
                 // Batas akurasi GPS; aplikasi mengambil lokasi sampai seakurat ini dan menolak yang lebih kasar.
                 'max_gps_accuracy_meters' => (int) Setting::getValue('max_gps_accuracy_meters', '100'),
+                ...LiveLocation::appSettings(request()->user()),
             ],
         ]);
     }

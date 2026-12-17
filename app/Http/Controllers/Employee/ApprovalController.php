@@ -30,6 +30,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
+use App\Support\OvertimeLocationEvidence;
 
 class ApprovalController extends Controller
 {
@@ -58,6 +59,8 @@ class ApprovalController extends Controller
 
         $tab = $request->query('tab') === 'history' ? 'history' : 'pending';
         $items = $this->pendingFor($employee);
+        // Bukti lokasi Live Location selama jam lembur, untuk dicocokkan sebelum memutuskan.
+        $items->where('type', 'overtime')->each(fn ($row) => $row['model']->setAttribute('location_evidence', OvertimeLocationEvidence::for($row['model'])));
         $assignmentApprovals = AssignmentLetterApprovalFlow::pendingFor($employee);
 
         return view('employee.approvals.index', [

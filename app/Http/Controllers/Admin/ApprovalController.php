@@ -15,6 +15,7 @@ use App\Models\EmployeeApprover;
 use App\Models\LeaveRequest;
 use App\Models\Notification;
 use App\Models\OvertimeRequest;
+use App\Support\OvertimeLocationEvidence;
 use App\Services\FcmService;
 use App\Support\LeaveQuota;
 use Illuminate\Http\Request;
@@ -46,6 +47,8 @@ class ApprovalController extends Controller
         $overtime = $byDepartment($this->getMyPendingRequests(OvertimeRequest::class, $admin))
             ->with($withEmployee)
             ->orderBy('created_at', 'desc')->get();
+        // Bukti lokasi Live Location selama jam lembur, untuk dicocokkan sebelum memutuskan.
+        $overtime->each(fn (OvertimeRequest $ot) => $ot->setAttribute('location_evidence', OvertimeLocationEvidence::for($ot)));
 
         $attendance = $byDepartment($this->getMyPendingRequests(AttendanceRequest::class, $admin))
             ->with($withEmployee)

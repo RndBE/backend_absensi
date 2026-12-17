@@ -33,6 +33,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use InvalidArgumentException;
+use App\Support\OvertimeLocationEvidence;
 
 class ApprovalController extends Controller
 {
@@ -262,6 +263,11 @@ class ApprovalController extends Controller
         }
 
         $item = $modelClass::with($relations)->findOrFail($id);
+
+        if ($modelClass === OvertimeRequest::class) {
+            // Bukti lokasi Live Location selama jam lembur (ringkasan + titik untuk peta).
+            $item->setAttribute('location_evidence', OvertimeLocationEvidence::for($item));
+        }
 
         if ($modelClass === TravelReport::class) {
             // Pengajuan ulang: approver perlu tahu alasan penolakan sebelumnya.
