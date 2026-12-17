@@ -54,8 +54,8 @@ class LhpReminderService
         $beforeDays = self::beforeDays();
 
         $budgets = BudgetRequest::with([
-                'employee:id,full_name,company_id',
-                'participants:id,full_name,company_id,employment_status',
+                'employee:id,full_name,company_id,job_level',
+                'participants:id,full_name,company_id,employment_status,job_level',
             ])
             ->whereIn('status', ['approved', 'paid'])
             ->whereNotNull('return_date')
@@ -132,8 +132,8 @@ class LhpReminderService
         $beforeDays = self::beforeDays();
 
         $budgets = BudgetRequest::with([
-                'employee:id,full_name,phone,company_id',
-                'participants:id,full_name,phone,company_id,employment_status',
+                'employee:id,full_name,phone,company_id,job_level',
+                'participants:id,full_name,phone,company_id,employment_status,job_level',
             ])
             ->whereIn('status', ['approved', 'paid'])
             ->whereNotNull('return_date')
@@ -175,12 +175,16 @@ class LhpReminderService
         return $items;
     }
 
-    /** Pemilik anggaran + peserta yang di-tag (kecuali peserta magang), unik per id. */
+    /**
+     * Pemilik anggaran + peserta yang di-tag (kecuali peserta magang), unik per id.
+     * Komisaris/direksi (job_level 1) dilewati, sebagai pemilik maupun peserta.
+     */
     private static function responsibleEmployees(BudgetRequest $budget)
     {
         return collect([$budget->employee])
             ->concat($budget->participants->filter(fn ($participant) => BudgetRequest::participantMustSubmitLhp($participant)))
             ->filter()
+            ->reject(fn ($employee) => BudgetRequest::exemptFromLhpReminder($employee))
             ->unique('id')
             ->values();
     }

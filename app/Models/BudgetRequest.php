@@ -77,6 +77,18 @@ class BudgetRequest extends Model
         return $employee !== null && $employee->employment_status !== 'intern';
     }
 
+    /** job_level jajaran komisaris/direksi (termasuk akun superadmin). */
+    public const LHP_REMINDER_EXEMPT_JOB_LEVEL = 1;
+
+    /**
+     * Komisaris/direksi (job_level 1) tidak dikirimi pengingat LHP, baik sebagai pemilik
+     * anggaran maupun peserta yang di-tag. Mereka tetap boleh membuat LHP.
+     */
+    public static function exemptFromLhpReminder(?Employee $employee): bool
+    {
+        return $employee !== null && (int) $employee->job_level === self::LHP_REMINDER_EXEMPT_JOB_LEVEL;
+    }
+
     public function attachments(): MorphMany
     {
         return $this->morphMany(RequestAttachment::class, 'attachable');
