@@ -273,10 +273,22 @@ class PayrollComponentController extends Controller
             'is_active'  => 'nullable|boolean',
         ]);
 
+        $startDate = $request->filled('start_date') ? $request->start_date : $assignment->start_date;
+
+        // Form edit selalu mengirim end_date: kosong = berlaku seterusnya. Tombol aktif/nonaktif
+        // tidak mengirimnya, jadi tanggal akhir yang ada dibiarkan.
+        $endDate = $request->has('end_date')
+            ? ($request->filled('end_date') ? $request->end_date : null)
+            : $assignment->end_date;
+
+        if ($endDate && $startDate && \Illuminate\Support\Carbon::parse($endDate)->lt(\Illuminate\Support\Carbon::parse($startDate))) {
+            return back()->with('error', 'Tanggal akhir tidak boleh sebelum tanggal mulai.');
+        }
+
         $assignment->update([
             'amount'     => $request->amount,
-            'start_date' => $request->filled('start_date') ? $request->start_date : $assignment->start_date,
-            'end_date'   => $request->filled('end_date')   ? $request->end_date   : $assignment->end_date,
+            'start_date' => $startDate,
+            'end_date'   => $endDate,
             'is_active'  => $request->boolean('is_active', $assignment->is_active),
         ]);
 

@@ -189,6 +189,10 @@
                             <input type="date" name="start_date" value="{{ optional($assign->start_date)->format('Y-m-d') }}"
                                 title="Tanggal mulai"
                                 class="px-2 py-1.5 text-[12px] border border-indigo-300 rounded-lg w-36 focus:ring-2 focus:ring-indigo-300 outline-none">
+                            <span class="text-[11px] text-gray-400">s/d</span>
+                            <input type="date" name="end_date" value="{{ optional($assign->end_date)->format('Y-m-d') }}"
+                                title="Tanggal akhir (kosongkan bila berlaku seterusnya)"
+                                class="px-2 py-1.5 text-[12px] border border-indigo-300 rounded-lg w-36 focus:ring-2 focus:ring-indigo-300 outline-none">
                             <input type="hidden" name="is_active" value="{{ $assign->is_active ? 1 : 0 }}">
                             <button type="submit" class="px-2.5 py-1.5 text-[11px] font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">
                                 Simpan
@@ -206,6 +210,9 @@
                             </div>
                             <div class="text-[10.5px] text-gray-400">
                                 Mulai {{ optional($assign->start_date)->format('d/m/Y') ?? '-' }}
+                                @if($assign->end_date)
+                                    s/d {{ $assign->end_date->format('d/m/Y') }}
+                                @endif
                             </div>
                         </div>
 
@@ -244,6 +251,9 @@
                             </div>
                             <div class="text-[10.5px] text-gray-400">
                                 Mulai {{ optional($assign->start_date)->format('d/m/Y') ?? '-' }}
+                                @if($assign->end_date)
+                                    s/d {{ $assign->end_date->format('d/m/Y') }}
+                                @endif
                             </div>
                         </div>
                         @endif
