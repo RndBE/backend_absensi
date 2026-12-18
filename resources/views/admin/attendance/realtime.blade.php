@@ -307,7 +307,7 @@ function openDetail(id) {
     if (att.clock_in_lat || live.last) {
         html += '<div>';
         html += '<p class="text-[12px] font-semibold text-gray-600 mb-2"><span class="material-symbols-outlined text-[14px] align-text-bottom">map</span> Lokasi GPS</p>';
-        html += '<div id="detailMapContainer" class="w-full h-[260px] rounded-xl border border-gray-200 overflow-hidden"></div>';
+        html += '<div id="detailMapContainer" class="w-full rounded-xl border border-gray-200 overflow-hidden" style="height:260px"></div>';
         html += '<div class="mt-2 flex items-center gap-3 text-[11px] text-gray-400">';
         if (att.clock_in_lat) html += '<span>📥 In: ' + Number(att.clock_in_lat).toFixed(6) + ', ' + Number(att.clock_in_lng).toFixed(6) + '</span>';
         if (att.clock_out_lat) html += '<span>📤 Out: ' + Number(att.clock_out_lat).toFixed(6) + ', ' + Number(att.clock_out_lng).toFixed(6) + '</span>';
