@@ -29,6 +29,13 @@ class ApiApprovalMonitorTest extends AssignmentLetterTestCase
         // Skema dasar belum memuat penanda chain Cuti Tahunan.
         Schema::table('leave_requests', fn (Blueprint $table) => $table->string('approval_type')->nullable());
 
+        Schema::create('leave_types', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+        DB::table('leave_types')->insert([['id' => 1, 'name' => 'Cuti Tahunan'], ['id' => 5, 'name' => 'Sakit']]);
+
         $person = fn (int $id, string $name, string $role = 'employee') => [
             'id' => $id, 'company_id' => 1, 'department_id' => 1, 'full_name' => $name,
             'position' => 'Staff', 'job_level' => 3, 'employment_status' => 'permanent',
@@ -179,6 +186,20 @@ class ApiApprovalMonitorTest extends AssignmentLetterTestCase
             $this->assertSame(['-'], array_column($row['chain'], 'approver_name'));
             $this->assertSame(['waiting'], array_column($row['chain'], 'action'));
         }
+    }
+
+    public function test_leave_shows_which_kind_of_leave_it_is(): void
+    {
+        $this->leave('2026-10-05 08:00:00');
+        $this->leave('2026-10-04 08:00:00', ['leave_type_id' => 5]);
+        // Jenis cutinya sudah dihapus.
+        $this->leave('2026-10-03 08:00:00', ['leave_type_id' => 99]);
+        $this->budget('2026-10-02 08:00:00');
+
+        $rows = $this->monitor();
+
+        $this->assertSame(['Cuti Tahunan', 'Sakit', 'Cuti', 'Anggaran'], array_column($rows, 'type_label'));
+        $this->assertSame(['leave', 'leave', 'leave', 'budget'], array_column($rows, 'type'));
     }
 
     public function test_filters_still_apply(): void

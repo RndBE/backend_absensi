@@ -91,6 +91,9 @@ class ApprovalController extends Controller
 
             $query = $modelClass::whereIn('status', $statuses)
                 ->with(['employee:id,full_name,photo,department_id', 'employee.department:id,name', 'approvalLogs']);
+            if ($modelClass === LeaveRequest::class) {
+                $query->with('leaveType:id,name');
+            }
             if ($dateFrom) {
                 $query->whereDate('created_at', '>=', $dateFrom);
             }
@@ -136,7 +139,8 @@ class ApprovalController extends Controller
                 return [
                     'id' => $item->id,
                     'type' => $row['type'],
-                    'type_label' => $this->typeLabels[$row['type']],
+                    // Cuti memakai nama jenisnya (Cuti Tahunan, Sakit, ...), bukan hanya "Cuti".
+                    'type_label' => ($item instanceof LeaveRequest ? $item->leaveType?->name : null) ?: $this->typeLabels[$row['type']],
                     'status' => $item->status,
                     'current_step' => $currentStep,
                     'total_steps' => $totalSteps,
