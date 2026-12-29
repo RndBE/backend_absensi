@@ -82,6 +82,20 @@ class TessaReminderDueTest extends TestCase
             $table->boolean('is_national')->default(true);
             $table->timestamps();
         });
+        Schema::create('leave_types', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+        Schema::create('leave_requests', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('employee_id');
+            $table->unsignedBigInteger('leave_type_id');
+            $table->date('start_date');
+            $table->date('end_date');
+            $table->string('status');
+            $table->timestamps();
+        });
         Schema::create('attendances', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('employee_id');

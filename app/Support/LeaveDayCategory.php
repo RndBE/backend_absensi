@@ -5,7 +5,9 @@ namespace App\Support;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -88,16 +90,37 @@ class LeaveDayCategory
      */
     public static function fullDayAwayOn(Employee|int $employee, CarbonInterface|string $date): ?LeaveRequest
     {
-        $dateString = self::startOfDay($date)->toDateString();
-
-        return LeaveRequest::with('leaveType')
+        return self::approvedOn($date)
             ->where('employee_id', $employee instanceof Employee ? $employee->id : $employee)
-            ->where('status', 'approved')
-            ->whereDate('start_date', '<=', $dateString)
-            ->whereDate('end_date', '>=', $dateString)
             ->orderByDesc('end_date')
             ->get()
             ->first(fn (LeaveRequest $leave) => self::isFullDayAway($leave));
+    }
+
+    /**
+     * ID semua karyawan yang cuti/sakit sehari penuh (sudah di-ACC) pada satu tanggal.
+     *
+     * @return Collection<int, int>
+     */
+    public static function fullDayAwayEmployeeIds(CarbonInterface|string $date): Collection
+    {
+        return self::approvedOn($date)
+            ->get()
+            ->filter(fn (LeaveRequest $leave) => self::isFullDayAway($leave))
+            ->pluck('employee_id')
+            ->unique()
+            ->values();
+    }
+
+    /** Pengajuan yang sudah di-ACC dan mencakup tanggal itu, jenis apa pun. */
+    private static function approvedOn(CarbonInterface|string $date): Builder
+    {
+        $dateString = self::startOfDay($date)->toDateString();
+
+        return LeaveRequest::with('leaveType')
+            ->where('status', 'approved')
+            ->whereDate('start_date', '<=', $dateString)
+            ->whereDate('end_date', '>=', $dateString);
     }
 
     /**

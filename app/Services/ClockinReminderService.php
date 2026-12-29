@@ -8,6 +8,7 @@ use App\Models\Holiday;
 use App\Models\Notification;
 use App\Models\ScheduleAssignment;
 use App\Models\Setting;
+use App\Support\LeaveDayCategory;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\Log;
  *      mis. security yang tetap masuk saat tanggal merah).
  *   2. Hari libur perusahaan — membatalkan jalur template.
  *   3. Template mingguan `employees.schedule_template_id` → `schedule_template_days`.
+ * Yang sedang cuti/sakit sehari penuh (sudah di-ACC) tidak diingatkan, apa pun jadwalnya. WFH
+ * dan izin parsial tetap diingatkan karena orangnya tetap harus clock-in.
  * Karyawan yang hanya punya `work_schedule_id` belum tercakup: work schedule tidak menyimpan
  * jam mulai per hari, jadi waktu ingatkan tak bisa dihitung.
  *
@@ -198,7 +201,7 @@ class ClockinReminderService
 
     /**
      * Karyawan aktif (dalam scope perusahaan) yang terjadwal MASUK pada $date, punya jam mulai
-     * shift, dan BELUM clock-in. Jadwal diambil dari override per tanggal lebih dulu; sisanya
+     * shift, BELUM clock-in, dan tidak sedang cuti/sakit sehari penuh. Jadwal diambil dari override per tanggal lebih dulu; sisanya
      * dari template mingguan (kecuali hari libur).
      *
      * @return Collection<int, array{employee: Employee, shift_start: string, assignment_id: ?int}>
@@ -207,9 +210,11 @@ class ClockinReminderService
     {
         $dateStr = $date->toDateString();
 
-        $clockedIn = Attendance::whereDate('date', $dateStr)
+        // Tidak perlu diingatkan: sudah clock-in, atau sedang cuti/sakit sehari penuh.
+        $skip = Attendance::whereDate('date', $dateStr)
             ->whereNotNull('clock_in')
             ->pluck('employee_id')
+            ->concat(LeaveDayCategory::fullDayAwayEmployeeIds($date))
             ->flip();
 
         $out = collect();
@@ -229,11 +234,11 @@ class ClockinReminderService
                 continue;
             }
 
-            // Ditandai "sudah diputuskan lewat override" walau hasilnya libur / sudah clock-in,
+            // Ditandai "sudah diputuskan lewat override" walau hasilnya libur / dilewati,
             // supaya template tidak menimpanya di bawah.
             $overridden[$a->employee_id] = true;
 
-            if ($clockedIn->has($a->employee_id) || ! $a->shift || $a->shift->is_off || ! $a->shift->start_time) {
+            if ($skip->has($a->employee_id) || ! $a->shift || $a->shift->is_off || ! $a->shift->start_time) {
                 continue;
             }
 
@@ -257,7 +262,7 @@ class ClockinReminderService
         $holidayCompanies = Holiday::whereDate('date', $dateStr)->pluck('company_id')->flip();
 
         foreach ($templated as $employee) {
-            if ($clockedIn->has($employee->id) || $holidayCompanies->has($employee->company_id)) {
+            if ($skip->has($employee->id) || $holidayCompanies->has($employee->company_id)) {
                 continue;
             }
 

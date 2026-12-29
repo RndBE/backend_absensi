@@ -100,6 +100,20 @@ class ClockinReminderTest extends TestCase
             $table->boolean('is_national')->default(true);
             $table->timestamps();
         });
+        Schema::create('leave_types', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+        Schema::create('leave_requests', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('employee_id');
+            $table->unsignedBigInteger('leave_type_id');
+            $table->date('start_date');
+            $table->date('end_date');
+            $table->string('status');
+            $table->timestamps();
+        });
         Schema::create('attendances', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('employee_id');
@@ -191,6 +205,62 @@ class ClockinReminderTest extends TestCase
     {
         DB::table('settings')->updateOrInsert(['key' => 'clockin_reminder_enabled'], ['value' => '1']);
         DB::table('settings')->updateOrInsert(['key' => 'clockin_reminder_before'], ['value' => (string) $before]);
+    }
+
+    private function leave(int $employeeId, string $type, string $from = self::DATE, string $to = self::DATE, string $status = 'approved'): void
+    {
+        DB::table('leave_requests')->insert([
+            'employee_id' => $employeeId,
+            'leave_type_id' => DB::table('leave_types')->insertGetId(['name' => $type]),
+            'start_date' => $from,
+            'end_date' => $to,
+            'status' => $status,
+        ]);
+    }
+
+    public function test_skips_employees_on_approved_full_day_leave(): void
+    {
+        Http::fake(['*' => Http::response(['ok' => true], 200)]);
+        Carbon::setTestNow(Carbon::parse(self::DATE.' 07:45:00'));
+        $this->enable(15);
+
+        $work = $this->shift(false, '08:00');
+        $template = $this->template($work);
+
+        // Cuti dan sakit dilewati, baik jadwalnya dari template maupun override per tanggal.
+        $cuti = $this->makeEmployee('cuti@t.test', '08120000001', $template);
+        $this->leave($cuti->id, 'Cuti Tahunan', '2026-07-02', '2026-07-04');
+        $sakit = $this->makeEmployee('sakit@t.test', '08120000002');
+        $this->assign($sakit->id, $work);
+        $this->leave($sakit->id, 'Sakit');
+
+        // Yang ini tetap harus clock-in, jadi tetap diingatkan.
+        $wfh = $this->makeEmployee('wfh@t.test', '08120000003', $template);
+        $this->leave($wfh->id, 'Work From Home');
+        $terlambat = $this->makeEmployee('terlambat@t.test', '08120000004', $template);
+        $this->leave($terlambat->id, 'Izin Datang Terlambat');
+        $menunggu = $this->makeEmployee('menunggu@t.test', '08120000005', $template);
+        $this->leave($menunggu->id, 'Cuti Tahunan', status: 'pending');
+        $selesai = $this->makeEmployee('selesai@t.test', '08120000006', $template);
+        $this->leave($selesai->id, 'Cuti Tahunan', '2026-07-01', '2026-07-02');
+
+        $expected = [$wfh->id, $terlambat->id, $menunggu->id, $selesai->id];
+
+        // Kanal Tessa memakai daftar yang sama.
+        $this->assertEqualsCanonicalizing(
+            $expected,
+            ClockinReminderService::dueForDate(Carbon::parse(self::DATE))->pluck('employee_id')->all(),
+        );
+
+        $result = ClockinReminderService::remindForNow(now());
+
+        $this->assertSame(4, $result['in_app']);
+        $this->assertSame(4, $result['wa_sent']);
+        Http::assertSentCount(4);
+        $this->assertEqualsCanonicalizing(
+            $expected,
+            Notification::where('type', 'clockin_reminder')->pluck('employee_id')->all(),
+        );
     }
 
     public function test_sends_whatsapp_and_records_notification_then_dedups(): void
