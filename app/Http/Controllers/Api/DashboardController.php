@@ -127,7 +127,6 @@ class DashboardController extends Controller
         $absentToday = Employee::whereIn('id', $absentIds)
             ->select('id', 'full_name', 'photo', 'department_id')
             ->with('department:id,name')
-            ->limit(20)
             ->get();
 
         return response()->json([

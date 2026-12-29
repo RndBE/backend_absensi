@@ -224,27 +224,46 @@ class ApiDashboardTest extends TestCase
         $this->assertSame(['id', 'full_name', 'photo', 'department_id', 'department'], array_keys($absent[0]));
     }
 
-    public function test_absent_list_leaves_out_people_on_leave_or_off_today(): void
+    public function test_absent_list_keeps_people_on_leave_but_leaves_out_people_who_are_off(): void
     {
         $viewer = $this->employee('Penonton', template: null);
 
-        $this->leave($this->employee('Cuti'), 'Cuti Tahunan', '2026-12-28', '2026-12-31');
-        $this->leave($this->employee('Sakit'), 'Sakit', self::TODAY, self::TODAY);
+        // Libur menurut jadwal, termasuk yang cutinya melewati hari liburnya.
         $this->employee('Off Mingguan', template: 2);
         $this->assign($this->employee('Tukar Libur'), 2);
+        $this->leave($this->employee('Cuti Saat Off', template: 2), 'Cuti Tahunan', '2026-12-28', '2026-12-31');
 
-        // Yang ini tetap harus clock-in hari ini.
+        // Seharusnya masuk hari ini, tetapi tidak datang seharian.
+        $this->leave($this->employee('Cuti'), 'Cuti Tahunan', '2026-12-28', '2026-12-31');
+        $this->leave($this->employee('Izin'), 'Izin Keperluan Pribadi', self::TODAY, self::TODAY);
+        $this->leave($this->employee('Sakit'), 'Sakit', self::TODAY, self::TODAY);
+
+        // Belum clock-in.
         $this->employee('Staf');
         $this->leave($this->employee('WFH'), 'Work From Home', self::TODAY, self::TODAY);
         $this->leave($this->employee('Izin Terlambat'), 'Izin Datang Terlambat', self::TODAY, self::TODAY);
         $this->assign($this->employee('Security', template: null), 1);
 
-        $this->assertSame(['Izin Terlambat', 'Security', 'Staf', 'WFH'], $this->absentNames($viewer));
+        $this->assertSame(['Cuti', 'Izin', 'Izin Terlambat', 'Sakit', 'Security', 'Staf', 'WFH'], $this->absentNames($viewer));
 
         // Tanggal merah: tinggal yang punya jadwal khusus hari itu.
         DB::table('holidays')->insert(['company_id' => 1, 'date' => self::TODAY, 'name' => 'Cuti Bersama']);
 
         $this->assertSame(['Security'], $this->absentNames($viewer));
+    }
+
+    public function test_absent_list_is_not_cut_off_when_most_people_have_not_clocked_in(): void
+    {
+        $viewer = $this->employee('Penonton', template: null);
+        foreach (range(1, 25) as $number) {
+            $this->employee("Staf {$number}");
+        }
+        $this->leave($this->employee('Cuti'), 'Cuti Tahunan', self::TODAY, self::TODAY);
+
+        $names = $this->absentNames($viewer);
+
+        $this->assertCount(26, $names);
+        $this->assertContains('Cuti', $names);
     }
 
     public function test_today_leave_is_sent_only_for_full_day_leave(): void

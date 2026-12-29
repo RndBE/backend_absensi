@@ -11,11 +11,10 @@ use Illuminate\Support\Collection;
  * Siapa yang "tidak hadir" hari ini di beranda aplikasi. Dashboard admin sengaja tidak memakai
  * aturan ini: di sana semua karyawan aktif yang belum clock-in tetap dihitung.
  *
- * Yang dihitung hanya karyawan aktif yang dijadwalkan MASUK hari ini tetapi belum clock-in.
+ * Yang dihitung hanya karyawan aktif yang dijadwalkan MASUK hari ini tetapi belum clock-in,
+ * termasuk yang sedang cuti, izin, atau sakit: daftarnya menjawab siapa yang tidak ada di tempat.
  * Tidak dihitung:
  * - akun sistem (superadmin, akun demo Apple) dan komisaris/direksi;
- * - yang cuti atau sakit sehari penuh dan sudah di-ACC. WFH dan izin parsial tetap dihitung,
- *   karena orangnya tetap harus clock-in;
  * - yang jadwalnya OFF, tanggal merah tanpa jadwal khusus, atau belum punya jadwal sama sekali.
  */
 class AbsentToday
@@ -30,7 +29,7 @@ class AbsentToday
         $expected = $employees
             ->where('is_active', true)
             ->expectedToClockIn()
-            ->whereNotIn('id', $attendedIds->concat(LeaveDayCategory::fullDayAwayEmployeeIds($today)))
+            ->whereNotIn('id', $attendedIds)
             ->get();
 
         return ScheduledWorkingDays::workingOn($expected, $today)->pluck('id')->values();
