@@ -58,6 +58,7 @@ use App\Http\Controllers\Admin\TravelZoneController;
 use App\Http\Controllers\Api\TravelZoneController as ApiTravelZoneController;
 use App\Http\Controllers\Api\ApprovalController as ApiApprovalController;
 use App\Http\Controllers\Api\AssignmentLetterController as ApiAssignmentLetterController;
+use App\Http\Controllers\Api\AnnouncementFileController as ApiAnnouncementFileController;
 use App\Http\Controllers\Api\CompanyInfoController as ApiCompanyInfoController;
 use App\Http\Controllers\Employee\AnnouncementFileController as EmployeeAnnouncementFileController;
 use App\Http\Controllers\Employee\AssignmentLetterApprovalController as EmployeeAssignmentLetterApprovalController;
@@ -112,6 +113,11 @@ Route::middleware('signed:relative')->prefix('files/assignment-letters')->name('
     Route::get('/{id}/print', [ApiAssignmentLetterController::class, 'printFromLink'])->whereNumber('id')->name('print');
     Route::get('/{id}/signed', [ApiAssignmentLetterController::class, 'signedFileFromLink'])->whereNumber('id')->name('signed');
 });
+
+// Berkas pengumuman untuk aplikasi mobile: tautan bertanda tangan & berbatas waktu dari API
+// /api/announcements/{id}/file-link, bisa dibuka di luar app tanpa token API.
+Route::get('/files/announcements/{announcement}', [ApiAnnouncementFileController::class, 'fileFromLink'])
+    ->whereNumber('announcement')->middleware('signed:relative')->name('announcements.link.file');
 
 // Lampiran peraturan perusahaan untuk aplikasi mobile: tautan bertanda tangan & berbatas waktu dari
 // API /api/company-info/regulations/{id}/attachments/{id}/link, dibuka di browser HP tanpa token API.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AnnouncementFileController;
 use App\Http\Controllers\Api\ApprovalController;
 use App\Http\Controllers\Api\ApprovalHistoryController;
 use App\Http\Controllers\Api\AssignmentLetterApprovalController;
@@ -62,6 +63,10 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
 
     // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index']);
+
+    // Foto dan berkas pengumuman di Timeline
+    Route::get('/announcements/{announcement}/image', [AnnouncementFileController::class, 'image'])->whereNumber('announcement');
+    Route::get('/announcements/{announcement}/file-link', [AnnouncementFileController::class, 'fileLink'])->whereNumber('announcement');
 
     // DailyCloseApp bridge
     Route::get('/daily/token', [DailyTokenController::class, 'issue']);

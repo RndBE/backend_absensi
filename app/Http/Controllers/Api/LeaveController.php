@@ -10,6 +10,7 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Notification;
 use App\Services\FcmService;
+use App\Support\DashboardTimeline;
 use App\Support\LeaveApprovalChain;
 use App\Support\LeaveQuota;
 use Illuminate\Http\Request;
@@ -96,7 +97,9 @@ class LeaveController extends Controller
             'employee.department:id,name',
             'leaveType:id,name',
         ])
-            ->whereHas('employee', fn ($q) => $q->where('company_id', $company->id))
+            ->whereHas('employee', fn ($q) => $q
+                ->where('company_id', $company->id)
+                ->where('is_active', true))
             ->where('status', 'approved')
             ->where('start_date', '<=', $dateTo->toDateString())
             ->where('end_date', '>=', $dateFrom->toDateString())
@@ -146,14 +149,18 @@ class LeaveController extends Controller
                 'employees' => $day['employees'],
             ]);
 
+        // Hanya karyawan aktif, sama seperti Timeline di website (DashboardTimeline).
         $birthdays = Employee::with('department:id,name')
             ->where('company_id', $company->id)
+            ->where('is_active', true)
             ->whereNotNull('birth_date')
             ->get()
             ->map(function ($birthdayEmployee) use ($dateFrom, $dateTo) {
-                $birthdayDate = $birthdayEmployee->birth_date->copy()->year($dateTo->year);
+                // Perayaan terakhir yang sudah tiba, bukan selalu tahun berjalan: di awal Januari
+                // ulang tahun akhir Desember masih termasuk 30 hari terakhir.
+                $birthdayDate = DashboardTimeline::latestBirthdayOccurrence($birthdayEmployee->birth_date, $dateTo);
 
-                if ($birthdayDate->isBefore($dateFrom) || $birthdayDate->isAfter($dateTo)) {
+                if ($birthdayDate->isBefore($dateFrom)) {
                     return null;
                 }
 

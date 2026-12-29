@@ -226,6 +226,8 @@ class DashboardTimeline
                 return array_merge(
                     self::entry('announcement', $tanggal, $today, []),
                     [
+                        // Dipakai app mobile untuk meminta foto dan berkasnya lewat API.
+                        'id' => $pengumuman->id,
                         'title' => $pengumuman->title,
                         'body' => $pengumuman->body,
                         'pinned' => $pengumuman->is_pinned,
@@ -255,7 +257,7 @@ class DashboardTimeline
      * Carbon melimpah ke 1 Maret, sehingga orang yang lahir 29 Februari akan diucapkan
      * pada tanggal yang salah tiga dari empat tahun.
      */
-    private static function latestBirthdayOccurrence(Carbon $birth, Carbon $notAfter): Carbon
+    public static function latestBirthdayOccurrence(Carbon $birth, Carbon $notAfter): Carbon
     {
         $build = function (int $year) use ($birth): Carbon {
             $month = (int) $birth->month;
