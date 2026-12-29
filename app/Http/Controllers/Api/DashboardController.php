@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\ScheduleAssignment;
 use App\Models\Setting;
+use App\Support\AbsentToday;
 use App\Support\AttendanceOpenShift;
 use App\Support\DashboardTimeline;
 use App\Support\LeaveDayCategory;
@@ -121,9 +122,9 @@ class DashboardController extends Controller
             ->whereNotNull('clock_in')
             ->pluck('employee_id');
 
-        $absentToday = Employee::where('company_id', $employee->company_id)
-            ->where('is_active', true)
-            ->whereNotIn('id', $presentIds)
+        $absentIds = AbsentToday::ids(Employee::where('company_id', $employee->company_id), $presentIds, $today);
+
+        $absentToday = Employee::whereIn('id', $absentIds)
             ->select('id', 'full_name', 'photo', 'department_id')
             ->with('department:id,name')
             ->limit(20)

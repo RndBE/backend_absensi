@@ -190,6 +190,16 @@ class Employee extends Authenticatable
         return $query;
     }
 
+    /**
+     * Yang memang harus presensi: tanpa akun sistem (lihat scopeListedInDirectory) dan tanpa
+     * komisaris/direksi (job_level 1), yang tidak pernah clock-in.
+     */
+    public function scopeExpectedToClockIn($query)
+    {
+        return $query->listedInDirectory()
+            ->where(fn ($q) => $q->whereNull('job_level')->orWhere('job_level', '!=', LeaveApprovalChain::DIRECTOR_LEVEL));
+    }
+
     public function adminActivityLogs(): HasMany
     {
         return $this->hasMany(AdminActivityLog::class);

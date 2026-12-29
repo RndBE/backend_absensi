@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\ScheduleAssignment;
 use App\Models\ScheduleTemplate;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
 class ScheduledWorkingDays
@@ -180,6 +181,35 @@ class ScheduledWorkingDays
         // Relasi template/workSchedule di-load lazy di dalam isWorkingDay hanya bila FK terisi
         // (akses ter-guard), jadi tak perlu preload untuk satu tanggal.
         return self::isWorkingDay($employee, $date->copy()->startOfDay(), $overrides, $holidaySet);
+    }
+
+    /**
+     * Dari sekumpulan karyawan, yang $date-nya hari kerja terjadwal. Aturannya sama dengan
+     * isWorkingDate(), tetapi query-nya sekali untuk semua karyawan.
+     *
+     * @param  Collection<int, Employee>  $employees
+     * @return Collection<int, Employee>
+     */
+    public static function workingOn(Collection $employees, Carbon $date): Collection
+    {
+        $dateStr = $date->toDateString();
+
+        $overrides = ScheduleAssignment::with('shift')
+            ->whereIn('employee_id', $employees->pluck('id'))
+            ->whereDate('date', $dateStr)
+            ->get()
+            ->keyBy('employee_id');
+
+        $holidayCompanies = Holiday::whereDate('date', $dateStr)->pluck('company_id')->flip();
+
+        $employees->loadMissing([...Employee::scheduleTemplateEagerLoads(), 'workSchedule']);
+
+        return $employees->filter(fn (Employee $employee) => self::isWorkingDay(
+            $employee,
+            $date->copy()->startOfDay(),
+            collect([$dateStr => $overrides->get($employee->id)]),
+            $holidayCompanies->has($employee->company_id) ? [$dateStr => true] : [],
+        ))->values();
     }
 
     /**
