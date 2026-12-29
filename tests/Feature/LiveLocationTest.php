@@ -63,7 +63,6 @@ class LiveLocationTest extends TestCase
             $table->string('password');
             $table->string('role')->default('employee');
             $table->string('position')->nullable();
-            $table->string('photo')->nullable();
             $table->integer('job_level')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
@@ -527,22 +526,6 @@ class LiveLocationTest extends TestCase
         $this->assertNull($byName['Budi']['detail']);
     }
 
-    public function test_the_map_gets_the_photo_of_each_employee(): void
-    {
-        Setting::setValue(LiveLocation::KEY_ENABLED, '1');
-        DB::table('employees')->where('id', 1)->update(['photo' => 'photos/budi.jpg']);
-        $this->ping($this->attendance(1, '2026-11-26', '08:00:00'), 1, '2026-11-26 09:50:00', -7.81, 110.37);
-        $this->ping($this->attendance(2, '2026-11-26', '08:05:00'), 2, '2026-11-26 09:50:00', -7.70, 110.40);
-
-        $data = $this->asAdmin(9, fn () => (new AdminAttendanceController())->liveLocations(Request::create('/admin/attendance/live-locations')))
-            ->getData(true);
-
-        $byName = collect($data['employees'])->keyBy('name');
-        $this->assertSame(asset('storage/photos/budi.jpg'), $byName['Budi']['photo']);
-        // Tanpa foto: peta memakai inisial nama.
-        $this->assertNull($byName['Sari']['photo']);
-    }
-
     public function test_hr_still_sees_a_night_shift_after_midnight(): void
     {
         Setting::setValue(LiveLocation::KEY_ENABLED, '1');
@@ -634,10 +617,8 @@ class LiveLocationTest extends TestCase
         $this->assertStringContainsString('esc(emp.name)', $view);
         // Penanda shift malam membuka panel dari data yang dikirim peta.
         $this->assertStringContainsString('attendanceData[emp.attendance_id] = emp.detail', $view);
-        // Nama, foto, dan inisial masuk HTML penanda dan daftar di samping peta.
+        // Nama pendek di bawah titik juga masuk HTML.
         $this->assertStringContainsString('esc(shortName(emp.name))', $view);
-        $this->assertStringContainsString('esc(initials(emp.name))', $view);
-        $this->assertStringContainsString('esc(emp.photo)', $view);
     }
 
     public function test_the_realtime_page_renders_its_detail_data(): void

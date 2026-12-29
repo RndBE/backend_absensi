@@ -161,7 +161,6 @@ class AttendanceController extends Controller
                     'name' => $att->employee->full_name ?? '-',
                     'position' => $att->employee->position ?? '',
                     'department' => $att->employee->department->name ?? '-',
-                    'photo' => $att->employee?->photo ? asset('storage/'.$att->employee->photo) : null,
                     'clock_in' => $att->clock_in ? substr($att->clock_in, 0, 5) : null,
                     'clock_out' => $att->clock_out ? substr($att->clock_out, 0, 5) : null,
                     'date' => $att->date->toDateString(),

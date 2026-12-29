@@ -20,7 +20,7 @@
     .live-list { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 6px; }
     .live-list-empty { padding: 24px 12px; text-align: center; font-size: 12px; color: #6b7280; }
 
-    .live-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 8px; text-align: left; cursor: pointer; background: transparent; }
+    .live-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border-radius: 8px; text-align: left; cursor: pointer; background: transparent; }
     .live-item:hover, .live-item:focus-visible { background: #f9fafb; }
     .live-item.is-active { background: #eef2ff; }
     .live-item-text { min-width: 0; flex: 1 1 0; }
@@ -28,14 +28,14 @@
     .live-item-name { font-size: 13px; font-weight: 600; line-height: 1.35; color: #1f2937; }
     .live-item-status { font-size: 11px; line-height: 1.35; color: #6b7280; }
 
-    .live-avatar { position: relative; display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 38px; height: 38px; border: 3px solid #9ca3af; border-radius: 9999px; overflow: hidden; background: #4f46e5; color: #fff; font-size: 12px; font-weight: 700; }
-    .live-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+    .live-dot { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 9999px; }
 
     .live-marker { display: flex; flex-direction: column; align-items: center; }
     .live-marker.leaflet-interactive { pointer-events: none; }
     .live-marker > * { pointer-events: auto; cursor: pointer; }
-    .live-marker .live-avatar, .live-group { box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .35); }
-    .live-marker.is-active .live-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(79, 70, 229, .55); }
+    .live-marker .live-dot { width: 22px; height: 22px; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
+    .live-marker.is-active .live-dot { box-shadow: 0 0 0 4px rgba(79, 70, 229, .6); }
+    .live-group { box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .35); }
     .live-group { display: flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 9999px; }
     .live-group > span { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9999px; background: #fff; color: #1f2937; font-size: 13px; font-weight: 800; }
     .live-label { flex: none; max-width: 116px; margin-top: 4px; padding: 1px 6px; border-radius: 6px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); color: #1f2937; font-size: 11px; font-weight: 600; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -252,9 +252,9 @@ function addTiles(map) {
 // ───────── Peta Live Location (atas halaman) ─────────
 const LIVE_SHORT_LABELS = { live: 'Live', stale: 'Tidak ada update', ended: 'Sudah clock out', off_hours: 'Lewat jam pulang' };
 
-/** Penanda yang jaraknya di layar (px) kurang dari ini digabung supaya foto dan namanya tidak bertumpuk. */
+/** Penanda yang jaraknya di layar (px) kurang dari ini digabung supaya titik dan namanya tidak bertumpuk. */
 const LIVE_GROUP_WIDTH = 84;
-const LIVE_GROUP_HEIGHT = 60;
+const LIVE_GROUP_HEIGHT = 52;
 
 let liveMap = null;
 let liveLayer = null;
@@ -339,30 +339,31 @@ function nameWords(name) {
     return String(name ?? '').trim().split(/\s+/).filter(Boolean);
 }
 
-/** "Budi Santoso Putra" menjadi "BS". */
-function initials(name) {
-    return nameWords(name).slice(0, 2).map((word) => Array.from(word)[0].toUpperCase()).join('') || '?';
-}
-
 /** "Budi Santoso Putra" menjadi "Budi S.": cukup pendek untuk peta, dan nama depan yang sama tetap bisa dibedakan. */
 function shortName(name) {
     const words = nameWords(name);
     return words.length > 1 ? words[0] + ' ' + Array.from(words[1])[0].toUpperCase() + '.' : (words[0] || '-');
 }
 
-/** Foto karyawan dengan garis tepi warna status; inisial bila fotonya tidak ada atau gagal dimuat. */
-function liveAvatar(emp) {
-    return '<span class="live-avatar" style="border-color:' + liveColor(emp) + '"><span>' + esc(initials(emp.name)) + '</span>'
-        + (emp.photo ? '<img src="' + esc(emp.photo) + '" alt="" onerror="this.remove()">' : '') + '</span>';
+/** Titik polos berwarna status; di peta ukurannya lebih besar daripada di daftar. */
+function liveDot(emp) {
+    return '<span class="live-dot" style="background:' + liveColor(emp) + '"></span>';
 }
 
 function liveItem(emp, zoom) {
     const id = Number(emp.attendance_id);
     // stopPropagation: isi popup langsung diganti, dan tanpa ini Leaflet mengira peta yang diklik lalu menutup popupnya.
     return '<button type="button" class="live-item" data-live-id="' + id + '" onclick="event.stopPropagation(); openLivePerson(' + id + ', ' + zoom + ')">'
-        + liveAvatar(emp)
+        + liveDot(emp)
         + '<span class="live-item-text"><span class="live-item-name">' + esc(emp.name) + '</span>'
         + '<span class="live-item-status">' + esc(liveShortStatus(emp)) + '</span></span></button>';
+}
+
+/** Dua lokasi yang penandanya akan bertumpuk di layar pada zoom sekarang. */
+function liveOverlap(a, b) {
+    const from = liveMap.project(a);
+    const to = liveMap.project(b);
+    return Math.abs(from.x - to.x) < LIVE_GROUP_WIDTH && Math.abs(from.y - to.y) < LIVE_GROUP_HEIGHT;
 }
 
 /** Karyawan yang penandanya berdekatan di layar pada zoom sekarang. */
@@ -371,13 +372,11 @@ function liveGroups() {
     liveEmployees.forEach((emp) => {
         // Yang sedang dipilih selalu tampil sendiri, supaya terlihat walau di tengah gabungan.
         if (emp.attendance_id === liveSelectedId) return;
-        const point = liveMap.project([emp.last.lat, emp.last.lng]);
-        const near = groups.find((group) => Math.abs(group.point.x - point.x) < LIVE_GROUP_WIDTH
-            && Math.abs(group.point.y - point.y) < LIVE_GROUP_HEIGHT);
-        if (near) near.members.push(emp);
-        else groups.push({ point: point, members: [emp] });
+        const near = groups.find((members) => liveOverlap(members[0].last, emp.last));
+        if (near) near.push(emp);
+        else groups.push([emp]);
     });
-    return groups.map((group) => group.members);
+    return groups;
 }
 
 function drawLiveMarkers() {
@@ -398,9 +397,9 @@ function drawLiveMarkers() {
     if (selected) drawLivePerson(selected);
 }
 
-function liveIcon(html, active) {
-    // Titik lokasinya tepat di tengah foto.
-    return L.divIcon({ className: 'live-marker' + (active ? ' is-active' : ''), html: html, iconSize: [84, 62], iconAnchor: [42, 19] });
+/** [size] = diameter lingkarannya, supaya lokasinya tepat di tengah lingkaran dan bukan di tengah nama. */
+function liveIcon(html, size, active) {
+    return L.divIcon({ className: 'live-marker' + (active ? ' is-active' : ''), html: html, iconSize: [84, size + 24], iconAnchor: [42, size / 2] });
 }
 
 function drawLivePerson(emp) {
@@ -411,11 +410,11 @@ function drawLivePerson(emp) {
     }
 
     L.marker([last.lat, last.lng], {
-        icon: liveIcon(liveAvatar(emp) + '<span class="live-label">' + esc(shortName(emp.name)) + '</span>', active),
+        icon: liveIcon(liveDot(emp) + '<span class="live-label">' + esc(shortName(emp.name)) + '</span>', 22, active),
         zIndexOffset: active ? 10000 : 0,
     })
         .addTo(liveLayer)
-        .bindTooltip(esc(emp.name), { direction: 'top', offset: [0, -20] })
+        .bindTooltip(esc(emp.name), { direction: 'top', offset: [0, -12] })
         .on('click', () => openLivePerson(emp.attendance_id, false));
 }
 
@@ -434,10 +433,13 @@ function drawLiveGroup(members) {
         members.reduce((sum, emp) => sum + emp.last.lat, 0) / members.length,
         members.reduce((sum, emp) => sum + emp.last.lng, 0) / members.length,
     ];
+    // Nama karyawan yang sedang dipilih tampil di depan gabungan ini; tulisannya jangan bertumpuk.
+    const selected = findLive(liveSelectedId);
+    const covered = selected && liveOverlap(selected.last, center);
     const html = '<span class="live-group" style="background:conic-gradient(' + ring + ')"><span>' + members.length + '</span></span>'
-        + '<span class="live-label">' + members.length + ' orang</span>';
+        + (covered ? '' : '<span class="live-label">' + members.length + ' orang</span>');
 
-    L.marker(center, { icon: liveIcon(html, false) })
+    L.marker(center, { icon: liveIcon(html, 38, false) })
         .addTo(liveLayer)
         .bindTooltip('Klik untuk melihat namanya', { direction: 'top', offset: [0, -20] })
         .on('click', () => {
