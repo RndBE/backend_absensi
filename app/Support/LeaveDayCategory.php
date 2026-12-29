@@ -83,6 +83,24 @@ class LeaveDayCategory
     }
 
     /**
+     * Cuti/sakit sehari penuh yang sudah di-ACC pada satu tanggal, atau null. Kalau ada
+     * beberapa yang bertumpuk, diambil yang berakhir paling akhir.
+     */
+    public static function fullDayAwayOn(Employee|int $employee, CarbonInterface|string $date): ?LeaveRequest
+    {
+        $dateString = self::startOfDay($date)->toDateString();
+
+        return LeaveRequest::with('leaveType')
+            ->where('employee_id', $employee instanceof Employee ? $employee->id : $employee)
+            ->where('status', 'approved')
+            ->whereDate('start_date', '<=', $dateString)
+            ->whereDate('end_date', '>=', $dateString)
+            ->orderByDesc('end_date')
+            ->get()
+            ->first(fn (LeaveRequest $leave) => self::isFullDayAway($leave));
+    }
+
+    /**
      * Tanggal (Y-m-d) dalam rentang saat karyawan tidak bekerja sehari penuh karena
      * cuti/sakit yang sudah di-ACC. Hasilnya unik dan terurut.
      *

@@ -10,6 +10,7 @@ use App\Models\ScheduleAssignment;
 use App\Models\Setting;
 use App\Support\AttendanceOpenShift;
 use App\Support\DashboardTimeline;
+use App\Support\LeaveDayCategory;
 use App\Support\LiveLocation;
 use App\Support\TeamAttendanceScope;
 use Illuminate\Http\Request;
@@ -105,6 +106,9 @@ class DashboardController extends Controller
             ];
         }
 
+        // Cuti/sakit hari ini ditulis di kartu jadwal aplikasi; WFH dan izin parsial tetap hari kerja.
+        $todayLeave = LeaveDayCategory::fullDayAwayOn($employee, $today);
+
         // Team members (same department)
         $teamMembers = Employee::where('department_id', $employee->department_id)
             ->where('id', '!=', $employee->id)
@@ -139,6 +143,10 @@ class DashboardController extends Controller
                     'can_view_team_attendance' => (new TeamAttendanceScope($employee))->allowed(),
                 ],
                 'work_schedule' => $workScheduleData,
+                'today_leave' => $todayLeave ? [
+                    'name' => $todayLeave->leaveType?->name ?: 'Cuti',
+                    'end_date' => $todayLeave->end_date->toDateString(),
+                ] : null,
                 'today_attendance' => $activeAttendance ? [
                     'clock_in' => $activeAttendance->clock_in,
                     'clock_out' => $activeAttendance->clock_out,

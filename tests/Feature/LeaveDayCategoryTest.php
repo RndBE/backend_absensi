@@ -119,6 +119,26 @@ class LeaveDayCategoryTest extends TestCase
         $this->assertSame(['2026-06-03', '2026-06-04', '2026-06-05', '2026-06-06'], $dates);
     }
 
+    public function test_full_day_away_on_returns_only_approved_cuti_or_sakit_of_that_date(): void
+    {
+        $this->makeLeave('Work From Home', '2026-06-04', '2026-06-04', 77);
+        $this->makeLeave('Izin Datang Terlambat', '2026-06-04', '2026-06-04', 77);
+        $this->makeLeave('Cuti Tahunan', '2026-06-04', '2026-06-04', 77, 'pending');
+        $this->makeLeave('Cuti Tahunan', '2026-06-04', '2026-06-04', 88);
+
+        $this->assertNull(LeaveDayCategory::fullDayAwayOn(77, '2026-06-04'));
+
+        $this->makeLeave('Izin Sakit', '2026-06-04', '2026-06-04', 77);
+        $this->makeLeave('Cuti Tahunan', '2026-06-03', '2026-06-05', 77);
+
+        foreach (['2026-06-03', '2026-06-04', '2026-06-05'] as $date) {
+            $leave = LeaveDayCategory::fullDayAwayOn(77, Carbon::parse($date)->setTime(9, 0));
+            $this->assertSame('Cuti Tahunan', $leave?->leaveType->name, $date);
+        }
+        $this->assertNull(LeaveDayCategory::fullDayAwayOn(77, '2026-06-02'));
+        $this->assertNull(LeaveDayCategory::fullDayAwayOn(77, '2026-06-06'));
+    }
+
     /**
      * Instance periode milik pemanggil dipakai ulang untuk seluruh karyawan dalam satu
      * payroll run. Kalau tergeser di sini, karyawan berikutnya dihitung dengan periode
