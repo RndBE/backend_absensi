@@ -59,6 +59,27 @@ class EmployeeApprover extends Model
     }
 
     /**
+     * Nama approver semua chain milik sekumpulan karyawan dalam sekali ambil, untuk daftar panjang:
+     * [employee_id][request_type][step_order] => nama, atau null bila approver-nya sudah tidak ada.
+     *
+     * @param  iterable<int, int>  $employeeIds
+     * @return array<int, array<string, array<int, ?string>>>
+     */
+    public static function approverNames(iterable $employeeIds): array
+    {
+        $names = [];
+        $records = static::whereIn('employee_id', collect($employeeIds)->unique()->values())
+            ->with('approver:id,full_name')
+            ->get(['id', 'employee_id', 'request_type', 'step_order', 'approver_id']);
+
+        foreach ($records as $record) {
+            $names[$record->employee_id][$record->request_type][$record->step_order] = $record->approver?->full_name;
+        }
+
+        return $names;
+    }
+
+    /**
      * Chain yang dipakai sebuah pengajuan. Hanya pengajuan cuti yang bisa punya chain lain dari
      * tipe dasarnya (Cuti Tahunan memakai 'leave_annual'); tipe lain dikembalikan apa adanya.
      */

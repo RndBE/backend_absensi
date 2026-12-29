@@ -78,7 +78,7 @@ class ApprovalController extends Controller
             default => ['pending', 'in_review', 'approved', 'rejected'],
         };
 
-        $result = [];
+        $rows = collect();
 
         foreach ($this->typeMap as $typeKey => $modelClass) {
             if ($typeFilter && $typeFilter !== $typeKey) {
@@ -89,15 +89,8 @@ class ApprovalController extends Controller
                 continue;
             }
 
-            $relations = ['employee:id,full_name,photo,department_id', 'employee.department:id,name', 'approvalLogs.approver:id,full_name'];
-            if ($modelClass === LeaveRequest::class) {
-                $relations[] = 'leaveType:id,name';
-            }
-            if ($modelClass === BudgetRequest::class) {
-                $relations[] = 'items';
-            }
-
-            $query = $modelClass::whereIn('status', $statuses)->with($relations);
+            $query = $modelClass::whereIn('status', $statuses)
+                ->with(['employee:id,full_name,photo,department_id', 'employee.department:id,name', 'approvalLogs']);
             if ($dateFrom) {
                 $query->whereDate('created_at', '>=', $dateFrom);
             }
@@ -105,35 +98,48 @@ class ApprovalController extends Controller
                 $query->whereDate('created_at', '<=', $dateTo);
             }
 
-            $items = $query->orderBy('created_at', 'desc')->get();
+            foreach ($query->orderByDesc('created_at')->orderByDesc('id')->get() as $item) {
+                $rows->push([
+                    'type' => $typeKey,
+                    'item' => $item,
+                    'request_type' => EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass)),
+                ]);
+            }
+        }
 
-            foreach ($items as $item) {
-                $requestType = EmployeeApprover::typeFor($item, $this->modelToRequestType($modelClass));
-                $totalSteps = EmployeeApprover::totalSteps($item->employee_id, $requestType);
+        // Diambil sekali untuk semua pengajuan: mencarinya per langkah menambah query di tiap baris.
+        $approverNames = EmployeeApprover::approverNames($rows->pluck('item.employee_id'));
+
+        // Terbaru di atas menurut waktu aslinya, bukan teks 'd/m/Y' yang mengurutkan tanggal lebih dulu.
+        $result = $rows
+            ->sortByDesc(fn (array $row) => $row['item']->created_at?->getTimestamp() ?? 0)
+            ->map(function (array $row) use ($approverNames) {
+                $item = $row['item'];
+                $names = $approverNames[$item->employee_id][$row['request_type']] ?? [];
+                $totalSteps = max(count($names), 1);
                 $currentStep = $item->current_step ?? 1;
 
                 // Build full chain with approval status per step
                 $chain = [];
-                for ($step = 1; $step <= max($totalSteps, 1); $step++) {
-                    $approver = EmployeeApprover::getApproverAt($item->employee_id, $requestType, $step);
+                for ($step = 1; $step <= $totalSteps; $step++) {
                     $log = $item->approvalLogs->firstWhere('step_order', $step);
 
                     $chain[] = [
                         'step' => $step,
-                        'approver_name' => $approver?->full_name ?? '-',
+                        'approver_name' => $names[$step] ?? '-',
                         'action' => $log?->action ?? ($step < $currentStep ? 'approved' : ($step === $currentStep && in_array($item->status, ['pending', 'in_review']) ? 'waiting' : 'pending')),
                         'notes' => $log?->notes,
                         'acted_at' => $log?->created_at?->format('d/m/Y H:i'),
                     ];
                 }
 
-                $result[] = [
+                return [
                     'id' => $item->id,
-                    'type' => $typeKey,
-                    'type_label' => $this->typeLabels[$typeKey],
+                    'type' => $row['type'],
+                    'type_label' => $this->typeLabels[$row['type']],
                     'status' => $item->status,
                     'current_step' => $currentStep,
-                    'total_steps' => $totalSteps ?: 1,
+                    'total_steps' => $totalSteps,
                     'employee' => [
                         'full_name' => $item->employee?->full_name ?? '-',
                         'department' => $item->employee?->department?->name ?? '-',
@@ -142,11 +148,8 @@ class ApprovalController extends Controller
                     'chain' => $chain,
                     'created_at' => $item->created_at?->format('d/m/Y H:i'),
                 ];
-            }
-        }
-
-        // Sort by created_at desc
-        usort($result, fn ($a, $b) => strcmp($b['created_at'] ?? '', $a['created_at'] ?? ''));
+            })
+            ->values();
 
         return response()->json(['success' => true, 'data' => $result]);
     }
