@@ -7,6 +7,49 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 @if($liveLocation['enabled'])
+{{-- CSS biasa, bukan kelas Tailwind baru, supaya tampil benar tanpa build ulang CSS. --}}
+<style>
+    .live-wrap { display: flex; align-items: stretch; }
+    .live-map-box { position: relative; z-index: 0; flex: 1 1 0; min-width: 0; }
+    #liveMap { width: 100%; height: 440px; border-bottom-left-radius: 12px; }
+    .live-side { width: 280px; height: 440px; flex: none; display: flex; flex-direction: column; border-left: 1px solid #f3f4f6; }
+    .live-side-head { padding: 12px; border-bottom: 1px solid #f3f4f6; }
+    .live-side-title { font-size: 12px; font-weight: 700; color: #374151; margin-bottom: 8px; }
+    .live-search { width: 100%; padding: 7px 10px; font-size: 13px; border: 1px solid #e5e7eb; border-radius: 8px; outline: none; }
+    .live-search:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, .15); }
+    .live-list { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 6px; }
+    .live-list-empty { padding: 24px 12px; text-align: center; font-size: 12px; color: #6b7280; }
+
+    .live-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 8px; text-align: left; cursor: pointer; background: transparent; }
+    .live-item:hover, .live-item:focus-visible { background: #f9fafb; }
+    .live-item.is-active { background: #eef2ff; }
+    .live-item-text { min-width: 0; flex: 1 1 0; }
+    .live-item-name, .live-item-status { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .live-item-name { font-size: 13px; font-weight: 600; line-height: 1.35; color: #1f2937; }
+    .live-item-status { font-size: 11px; line-height: 1.35; color: #6b7280; }
+
+    .live-avatar { position: relative; display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 38px; height: 38px; border: 3px solid #9ca3af; border-radius: 9999px; overflow: hidden; background: #4f46e5; color: #fff; font-size: 12px; font-weight: 700; }
+    .live-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+
+    .live-marker { display: flex; flex-direction: column; align-items: center; }
+    .live-marker.leaflet-interactive { pointer-events: none; }
+    .live-marker > * { pointer-events: auto; cursor: pointer; }
+    .live-marker .live-avatar, .live-group { box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .35); }
+    .live-marker.is-active .live-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(79, 70, 229, .55); }
+    .live-group { display: flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 9999px; }
+    .live-group > span { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9999px; background: #fff; color: #1f2937; font-size: 13px; font-weight: 800; }
+    .live-label { flex: none; max-width: 116px; margin-top: 4px; padding: 1px 6px; border-radius: 6px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); color: #1f2937; font-size: 11px; font-weight: 600; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .live-popup-list { width: 220px; max-height: 210px; margin-top: 6px; overflow-y: auto; }
+    .live-popup-list .live-item { padding: 5px 4px; }
+
+    @media (max-width: 1023px) {
+        .live-wrap { flex-direction: column; }
+        .live-map-box { flex: none; }
+        #liveMap { height: 360px; border-bottom-left-radius: 0; }
+        .live-side { width: 100%; height: 300px; border-left: 0; border-top: 1px solid #f3f4f6; }
+    }
+</style>
 {{-- Live Location: posisi terakhir karyawan yang sedang bekerja --}}
 <div class="bg-white rounded-xl border border-gray-200 shadow-sm mb-5">
     <div class="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
@@ -15,15 +58,24 @@
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Live</span>
             <span class="inline-flex items-center gap-1 cursor-help" title="Lebih dari {{ $liveLocation['interval_minutes'] * 2 }} menit tidak ada lokasi baru padahal belum clock out (HP offline, GPS mati, atau aplikasi ditutup)."><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Tidak ada update</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-gray-400"></span> Sudah clock out</span>
-            <span class="inline-flex items-center gap-1 cursor-help" title="Belum clock out padahal sudah lewat {{ \App\Support\LiveLocation::GRACE_HOURS }} jam dari jam pulang jadwal: lembur atau lupa clock out. Lokasi tetap dikirim sampai clock out, paling lama {{ \App\Support\LiveLocation::MAX_SESSION_HOURS }} jam sejak clock in."><span class="w-2.5 h-2.5 rounded-full bg-slate-600"></span> Lewat jam pulang</span>
+            <span class="inline-flex items-center gap-1 cursor-help" title="Belum clock out padahal sudah lewat {{ \App\Support\LiveLocation::GRACE_HOURS }} jam dari jam pulang jadwal: lembur atau lupa clock out. Lokasi tetap dikirim sampai clock out, paling lama {{ \App\Support\LiveLocation::MAX_SESSION_HOURS }} jam sejak clock in."><span class="w-2.5 h-2.5 rounded-full" style="background: #475569;"></span> Lewat jam pulang</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> Fake GPS</span>
             <span id="liveUpdatedAt" class="text-gray-400">Update tiap {{ $liveLocation['interval_minutes'] }} menit</span>
         </div>
     </div>
-    <div class="relative" style="z-index: 0;">
-        <div id="liveMap" class="w-full h-[360px] rounded-b-xl"></div>
-        <div id="liveMapEmpty" class="absolute inset-0 items-center justify-center bg-white/80 text-[13px] text-gray-500 rounded-b-xl" style="display: none; z-index: 500;">
-            Belum ada lokasi dari aplikasi hari ini
+    <div class="live-wrap">
+        <div class="live-map-box">
+            <div id="liveMap"></div>
+            <div id="liveMapEmpty" class="absolute inset-0 items-center justify-center bg-white/80 text-[13px] text-gray-500" style="display: none; z-index: 500;">
+                Belum ada lokasi dari aplikasi hari ini
+            </div>
+        </div>
+        <div class="live-side">
+            <div class="live-side-head">
+                <p class="live-side-title">Karyawan di peta <span id="liveCount"></span></p>
+                <input type="search" id="liveSearch" class="live-search" placeholder="Cari nama atau departemen" aria-label="Cari karyawan di peta" autocomplete="off" oninput="drawLiveList()">
+            </div>
+            <div id="liveList" class="live-list"></div>
         </div>
     </div>
 </div>
@@ -198,15 +250,43 @@ function addTiles(map) {
 }
 
 // ───────── Peta Live Location (atas halaman) ─────────
+const LIVE_SHORT_LABELS = { live: 'Live', stale: 'Tidak ada update', ended: 'Sudah clock out', off_hours: 'Lewat jam pulang' };
+
+/** Penanda yang jaraknya di layar (px) kurang dari ini digabung supaya foto dan namanya tidak bertumpuk. */
+const LIVE_GROUP_WIDTH = 84;
+const LIVE_GROUP_HEIGHT = 60;
+
 let liveMap = null;
 let liveLayer = null;
+let livePopup = null;
 let liveFitted = false;
+let liveOffice = null;
+let liveEmployees = [];
+
+// Isi popup yang sedang terbuka: satu karyawan, atau semua karyawan di satu gabungan.
+let liveSelectedId = null;
+let liveGroupIds = [];
 
 function initLiveMap() {
     if (!LIVE_LOCATION.enabled || !document.getElementById('liveMap')) return;
     liveMap = L.map('liveMap').setView([-2.5, 118], 5);
     addTiles(liveMap);
     liveLayer = L.layerGroup().addTo(liveMap);
+    livePopup = L.popup({ offset: [0, -16], maxWidth: 240, autoPanPadding: [16, 16] });
+
+    // Jarak antarpenanda di layar berubah saat zoom, jadi gabungannya dihitung ulang.
+    liveMap.on('zoomend', () => {
+        if (liveGroupIds.length) liveMap.closePopup(livePopup);
+        drawLiveMarkers();
+    });
+    liveMap.on('popupclose', (e) => {
+        if (e.popup !== livePopup) return;
+        liveSelectedId = null;
+        liveGroupIds = [];
+        drawLiveMarkers();
+        markLiveSelection();
+    });
+
     refreshLiveMap();
     setInterval(refreshLiveMap, 60000);
 }
@@ -218,51 +298,231 @@ function refreshLiveMap() {
 }
 
 function drawLiveMap(data) {
-    liveLayer.clearLayers();
-    const bounds = [];
+    liveOffice = data.office && data.office.lat && data.office.lng ? data.office : null;
+    liveEmployees = data.employees.slice().sort((a, b) => a.name.localeCompare(b.name, 'id'));
 
-    if (data.office && data.office.lat && data.office.lng) {
-        L.circle([data.office.lat, data.office.lng], { radius: data.office.radius, color: TRAIL_COLOR, weight: 1, fillOpacity: 0.06 })
-            .addTo(liveLayer)
-            .bindTooltip('Kantor');
-        bounds.push([data.office.lat, data.office.lng]);
-    }
-
-    data.employees.forEach((emp) => {
-        const last = emp.last;
-        const color = last.is_mocked ? MOCK_COLOR : (LIVE_COLORS[emp.status] || LIVE_COLORS.none);
-        if (last.accuracy) {
-            L.circle([last.lat, last.lng], { radius: last.accuracy, color: color, weight: 0, fillOpacity: 0.12 }).addTo(liveLayer);
-        }
-
-        let popup = '<b>' + esc(emp.name) + '</b><br><span style="color:#6b7280">' + esc(emp.department) + '</span><br>'
-            + esc(liveStatusLabel(emp.status, last));
-        if (last.accuracy) popup += '<br>Akurasi ±' + Math.round(last.accuracy) + ' m';
-        if (last.is_mocked) popup += '<br><span style="color:#dc2626;font-weight:600">Fake GPS terdeteksi</span>';
-        // Presensi kemarin (shift malam, lembur panjang) tidak ada di tabel; datanya ikut dikirim.
-        if (emp.detail) {
-            attendanceData[emp.attendance_id] = emp.detail;
-            popup += '<br><span style="color:#6b7280">Presensi sejak ' + esc(emp.detail.date_label) + ' ' + esc(emp.clock_in || '') + '</span>';
-        }
-        if (attendanceData[emp.attendance_id]) {
-            popup += '<br><a href="#" onclick="openDetail(' + Number(emp.attendance_id) + ');return false;" style="color:#4f46e5;font-weight:600">Lihat jejak</a>';
-        }
-
-        L.circleMarker([last.lat, last.lng], { radius: 8, color: '#ffffff', weight: 2, fillColor: color, fillOpacity: 1 })
-            .addTo(liveLayer)
-            .bindTooltip(esc(emp.name), { direction: 'top', offset: [0, -8] })
-            .bindPopup(popup);
-        bounds.push([last.lat, last.lng]);
+    // Presensi kemarin (shift malam, lembur panjang) tidak ada di tabel; datanya ikut dikirim.
+    liveEmployees.forEach((emp) => {
+        if (emp.detail) attendanceData[emp.attendance_id] = emp.detail;
     });
 
-    document.getElementById('liveMapEmpty').style.display = data.employees.length ? 'none' : 'flex';
+    document.getElementById('liveMapEmpty').style.display = liveEmployees.length ? 'none' : 'flex';
     document.getElementById('liveUpdatedAt').textContent = 'Update tiap ' + data.interval_minutes + ' menit · dimuat ' + data.generated_at;
 
+    drawLiveMarkers();
+    drawLiveList();
+    updateLivePopup();
+
     // Hanya sekali, supaya zoom yang sedang dilihat HR tidak tertimpa tiap menit.
+    const bounds = liveEmployees.map((emp) => [emp.last.lat, emp.last.lng]);
+    if (liveOffice) bounds.push([liveOffice.lat, liveOffice.lng]);
     if (!liveFitted && bounds.length) {
-        liveMap.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+        liveMap.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
         liveFitted = true;
     }
+}
+
+function findLive(id) {
+    return liveEmployees.find((emp) => emp.attendance_id === id);
+}
+
+function liveColor(emp) {
+    return emp.last.is_mocked ? MOCK_COLOR : (LIVE_COLORS[emp.status] || LIVE_COLORS.none);
+}
+
+function liveShortStatus(emp) {
+    const label = emp.last.is_mocked ? 'Fake GPS' : (LIVE_SHORT_LABELS[emp.status] || 'Belum ada lokasi');
+    return label + ' · ' + emp.last.time;
+}
+
+function nameWords(name) {
+    return String(name ?? '').trim().split(/\s+/).filter(Boolean);
+}
+
+/** "Budi Santoso Putra" menjadi "BS". */
+function initials(name) {
+    return nameWords(name).slice(0, 2).map((word) => Array.from(word)[0].toUpperCase()).join('') || '?';
+}
+
+/** "Budi Santoso Putra" menjadi "Budi S.": cukup pendek untuk peta, dan nama depan yang sama tetap bisa dibedakan. */
+function shortName(name) {
+    const words = nameWords(name);
+    return words.length > 1 ? words[0] + ' ' + Array.from(words[1])[0].toUpperCase() + '.' : (words[0] || '-');
+}
+
+/** Foto karyawan dengan garis tepi warna status; inisial bila fotonya tidak ada atau gagal dimuat. */
+function liveAvatar(emp) {
+    return '<span class="live-avatar" style="border-color:' + liveColor(emp) + '"><span>' + esc(initials(emp.name)) + '</span>'
+        + (emp.photo ? '<img src="' + esc(emp.photo) + '" alt="" onerror="this.remove()">' : '') + '</span>';
+}
+
+function liveItem(emp, zoom) {
+    const id = Number(emp.attendance_id);
+    // stopPropagation: isi popup langsung diganti, dan tanpa ini Leaflet mengira peta yang diklik lalu menutup popupnya.
+    return '<button type="button" class="live-item" data-live-id="' + id + '" onclick="event.stopPropagation(); openLivePerson(' + id + ', ' + zoom + ')">'
+        + liveAvatar(emp)
+        + '<span class="live-item-text"><span class="live-item-name">' + esc(emp.name) + '</span>'
+        + '<span class="live-item-status">' + esc(liveShortStatus(emp)) + '</span></span></button>';
+}
+
+/** Karyawan yang penandanya berdekatan di layar pada zoom sekarang. */
+function liveGroups() {
+    const groups = [];
+    liveEmployees.forEach((emp) => {
+        // Yang sedang dipilih selalu tampil sendiri, supaya terlihat walau di tengah gabungan.
+        if (emp.attendance_id === liveSelectedId) return;
+        const point = liveMap.project([emp.last.lat, emp.last.lng]);
+        const near = groups.find((group) => Math.abs(group.point.x - point.x) < LIVE_GROUP_WIDTH
+            && Math.abs(group.point.y - point.y) < LIVE_GROUP_HEIGHT);
+        if (near) near.members.push(emp);
+        else groups.push({ point: point, members: [emp] });
+    });
+    return groups.map((group) => group.members);
+}
+
+function drawLiveMarkers() {
+    liveLayer.clearLayers();
+
+    if (liveOffice) {
+        L.circle([liveOffice.lat, liveOffice.lng], { radius: liveOffice.radius, color: TRAIL_COLOR, weight: 1, fillOpacity: 0.06 })
+            .addTo(liveLayer)
+            .bindTooltip('Kantor');
+    }
+
+    liveGroups().forEach((members) => {
+        if (members.length === 1) drawLivePerson(members[0]);
+        else drawLiveGroup(members);
+    });
+
+    const selected = findLive(liveSelectedId);
+    if (selected) drawLivePerson(selected);
+}
+
+function liveIcon(html, active) {
+    // Titik lokasinya tepat di tengah foto.
+    return L.divIcon({ className: 'live-marker' + (active ? ' is-active' : ''), html: html, iconSize: [84, 62], iconAnchor: [42, 19] });
+}
+
+function drawLivePerson(emp) {
+    const last = emp.last;
+    const active = emp.attendance_id === liveSelectedId;
+    if (last.accuracy) {
+        L.circle([last.lat, last.lng], { radius: last.accuracy, color: liveColor(emp), weight: 0, fillOpacity: 0.12, interactive: false }).addTo(liveLayer);
+    }
+
+    L.marker([last.lat, last.lng], {
+        icon: liveIcon(liveAvatar(emp) + '<span class="live-label">' + esc(shortName(emp.name)) + '</span>', active),
+        zIndexOffset: active ? 10000 : 0,
+    })
+        .addTo(liveLayer)
+        .bindTooltip(esc(emp.name), { direction: 'top', offset: [0, -20] })
+        .on('click', () => openLivePerson(emp.attendance_id, false));
+}
+
+/** Satu lingkaran berisi jumlah orang; warna tepinya terbagi menurut status mereka. */
+function drawLiveGroup(members) {
+    const counts = {};
+    members.forEach((emp) => { counts[liveColor(emp)] = (counts[liveColor(emp)] || 0) + 1; });
+    let angle = 0;
+    const ring = Object.keys(counts).map((color) => {
+        const from = angle;
+        angle += counts[color] / members.length * 360;
+        return color + ' ' + from + 'deg ' + angle + 'deg';
+    }).join(', ');
+
+    const center = [
+        members.reduce((sum, emp) => sum + emp.last.lat, 0) / members.length,
+        members.reduce((sum, emp) => sum + emp.last.lng, 0) / members.length,
+    ];
+    const html = '<span class="live-group" style="background:conic-gradient(' + ring + ')"><span>' + members.length + '</span></span>'
+        + '<span class="live-label">' + members.length + ' orang</span>';
+
+    L.marker(center, { icon: liveIcon(html, false) })
+        .addTo(liveLayer)
+        .bindTooltip('Klik untuk melihat namanya', { direction: 'top', offset: [0, -20] })
+        .on('click', () => {
+            liveSelectedId = null;
+            liveGroupIds = members.map((emp) => emp.attendance_id);
+            markLiveSelection();
+            livePopup.setLatLng(center).setContent(groupPopup(members)).openOn(liveMap);
+        });
+}
+
+/** Buka info satu karyawan di peta; [zoom] mendekatkan peta ke titiknya (dari daftar di samping). */
+function openLivePerson(id, zoom) {
+    const emp = findLive(id);
+    if (!emp) return;
+    const position = [emp.last.lat, emp.last.lng];
+
+    if (zoom) {
+        liveMap.setView(position, Math.max(liveMap.getZoom(), 17), { animate: false });
+        // Di layar sempit daftarnya di bawah peta.
+        document.getElementById('liveMap').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    liveSelectedId = id;
+    liveGroupIds = [];
+    drawLiveMarkers();
+    markLiveSelection();
+    livePopup.setLatLng(position).setContent(personPopup(emp)).openOn(liveMap);
+}
+
+function personPopup(emp) {
+    const last = emp.last;
+    let popup = '<b>' + esc(emp.name) + '</b><br><span style="color:#6b7280">' + esc(emp.department) + '</span><br>'
+        + esc(liveStatusLabel(emp.status, last));
+    if (last.accuracy) popup += '<br>Akurasi ±' + Math.round(last.accuracy) + ' m';
+    if (last.is_mocked) popup += '<br><span style="color:#dc2626;font-weight:600">Fake GPS terdeteksi</span>';
+    if (emp.detail) {
+        popup += '<br><span style="color:#6b7280">Presensi sejak ' + esc(emp.detail.date_label) + ' ' + esc(emp.clock_in || '') + '</span>';
+    }
+    if (attendanceData[emp.attendance_id]) {
+        popup += '<br><a href="#" onclick="openDetail(' + Number(emp.attendance_id) + ');return false;" style="color:#4f46e5;font-weight:600">Lihat jejak</a>';
+    }
+    return popup;
+}
+
+function groupPopup(members) {
+    return '<b>' + members.length + ' karyawan di sekitar sini</b><div class="live-popup-list">'
+        + members.map((emp) => liveItem(emp, false)).join('') + '</div>';
+}
+
+/** Popup yang sedang terbuka ikut data terbaru, tanpa menggeser peta yang sedang dilihat. */
+function updateLivePopup() {
+    if (liveSelectedId === null && !liveGroupIds.length) return;
+
+    const selected = findLive(liveSelectedId);
+    const members = liveEmployees.filter((emp) => liveGroupIds.includes(emp.attendance_id));
+    if (!selected && !members.length) {
+        liveMap.closePopup(livePopup);
+        return;
+    }
+
+    livePopup.options.autoPan = false;
+    if (selected) livePopup.setLatLng([selected.last.lat, selected.last.lng]);
+    const content = selected ? personPopup(selected) : groupPopup(members);
+    if (content !== livePopup.getContent()) livePopup.setContent(content);
+    livePopup.options.autoPan = true;
+}
+
+/** Daftar karyawan di samping peta, disaring kotak pencarian. */
+function drawLiveList() {
+    const query = document.getElementById('liveSearch').value.trim().toLowerCase();
+    const matches = liveEmployees.filter((emp) => (emp.name + ' ' + emp.department).toLowerCase().includes(query));
+
+    document.getElementById('liveCount').textContent = '(' + liveEmployees.length + ')';
+    document.getElementById('liveList').innerHTML = matches.length
+        ? matches.map((emp) => liveItem(emp, true)).join('')
+        : '<p class="live-list-empty">' + (query
+            ? 'Tidak ada di peta. Karyawan yang belum mengirim lokasi ada di tabel di bawah.'
+            : 'Belum ada lokasi dari aplikasi hari ini') + '</p>';
+    markLiveSelection();
+}
+
+function markLiveSelection() {
+    document.querySelectorAll('#liveList .live-item').forEach((item) => {
+        item.classList.toggle('is-active', Number(item.dataset.liveId) === liveSelectedId);
+    });
 }
 
 // ───────── Detail presensi ─────────
