@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\PayrollRunController;
 use App\Jobs\SendPayslipEmailJob;
+use App\Mail\PayslipPublishedMail;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\EmployeePayroll;
@@ -455,6 +456,39 @@ class PayrollHoldSlipTest extends TestCase
         $this->hold($run, $held, 'Ditahan setelah publish');
 
         (new SendPayslipEmailJob($held->id))->handle();
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_queued_email_is_still_sent_when_the_run_is_locked_right_after_publish(): void
+    {
+        Queue::fake();
+        Mail::fake();
+
+        [$run, $first] = $this->finalizedRunWithTwoSlips();
+        (new PayrollRunController)->publish($run->id);
+        (new PayrollRunController)->lock($run->id);
+
+        (new SendPayslipEmailJob($first->id))->handle();
+
+        Mail::assertSent(PayslipPublishedMail::class, 1);
+    }
+
+    public function test_queued_email_is_not_sent_when_the_run_was_never_published_or_was_unpublished(): void
+    {
+        Queue::fake();
+        Mail::fake();
+
+        // Di-lock untuk diperiksa, belum di-publish.
+        [$run, $first] = $this->finalizedRunWithTwoSlips();
+        (new PayrollRunController)->lock($run->id);
+        (new SendPayslipEmailJob($first->id))->handle();
+
+        // Di-publish lalu ditarik lagi sebelum emailnya diproses.
+        (new PayrollRunController)->unlock($run->id);
+        (new PayrollRunController)->publish($run->id);
+        (new PayrollRunController)->unpublish($run->id);
+        (new SendPayslipEmailJob($first->id))->handle();
 
         Mail::assertNothingSent();
     }

@@ -29,7 +29,8 @@ class SendPayslipEmailJob implements ShouldQueue
             'employee',
             'employee.department:id,name',
             'employee.activePayroll',
-            'payrollRun:id,period,status',
+            // published_at ikut dimuat: run yang sudah di-lock baru dianggap terbuka bila tanggal ini terisi.
+            'payrollRun:id,period,status,published_at',
         ])->findOrFail($this->payrollRunDetailId);
 
         // Slip yang ditahan (atau run yang belum published) tidak boleh terkirim,
