@@ -8,11 +8,12 @@ use App\Models\Employee;
 use App\Models\LeaveRequest;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Timeline informasi kantor untuk dashboard karyawan: siapa yang izin/cuti/sakit pada
- * tanggal tertentu, dan siapa yang ulang tahun.
+ * Timeline informasi kantor untuk dashboard karyawan: siapa yang izin/cuti/sakit atau
+ * bekerja dari rumah pada tanggal tertentu, dan siapa yang ulang tahun.
  *
  * Cakupan sengaja SATU PERUSAHAAN (bukan satu departemen): tujuan panel ini justru agar
  * karyawan tahu rekan lintas divisi yang sedang tidak bisa dihubungi.
@@ -30,7 +31,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * Yang sengaja dikeluarkan dari daftar izin:
  * - Work From Home — orangnya tetap bekerja, kalau disatukan dengan sakit/cuti pembaca
- *   salah menyimpulkan dia tidak bisa dihubungi.
+ *   salah menyimpulkan dia tidak bisa dihubungi. Tampil sebagai entri `wfh` tersendiri.
  * - Izin parsial (datang terlambat / pulang cepat) — terlalu rinci untuk panel yang
  *   dilihat seluruh kantor.
  */
@@ -79,6 +80,9 @@ class DashboardTimeline
      * entri per pengajuan. Cuti 3 hari milik satu orang muncul di 3 tanggal, sama seperti
      * yang dilihat orang di kantor.
      *
+     * WFH dikelompokkan dengan cara yang sama tetapi menjadi entri `wfh` sendiri, sesudah
+     * entri izin tanggal itu.
+     *
      * @return array<int, array<string, mixed>>
      */
     private static function leaveEntries(Employee $employee, Carbon $today): array
@@ -104,9 +108,22 @@ class DashboardTimeline
                 'leaveType:id,name',
             ])
             ->get()
-            ->reject(fn (LeaveRequest $leave) => AttendanceLateExcuse::isWfhLeave($leave)
-                || AttendanceLateExcuse::isPartialDayLeave($leave));
+            ->reject(fn (LeaveRequest $leave) => AttendanceLateExcuse::isPartialDayLeave($leave));
 
+        [$wfh, $away] = $leaves->partition(fn (LeaveRequest $leave) => AttendanceLateExcuse::isWfhLeave($leave));
+
+        return array_merge(
+            self::entriesPerDate('leave', $away, $today),
+            self::entriesPerDate('wfh', $wfh, $today),
+        );
+    }
+
+    /**
+     * @param  Collection<int, LeaveRequest>  $leaves
+     * @return array<int, array<string, mixed>>
+     */
+    private static function entriesPerDate(string $type, Collection $leaves, Carbon $today): array
+    {
         /** @var array<string, array<int, array<string, mixed>>> $perDate */
         $perDate = [];
 
@@ -118,7 +135,8 @@ class DashboardTimeline
                 $perDate[$date->toDateString()][] = [
                     'name' => (string) $leave->employee?->full_name,
                     'department' => $leave->employee?->department?->name,
-                    'detail' => $leave->leaveType?->name ?: 'Izin',
+                    // Jenis WFH sudah jelas dari entrinya, tidak perlu diulang per orang.
+                    'detail' => $type === 'wfh' ? null : ($leave->leaveType?->name ?: 'Izin'),
                 ];
             }
         }
@@ -128,7 +146,7 @@ class DashboardTimeline
         foreach ($perDate as $dateString => $people) {
             usort($people, fn (array $a, array $b) => strcmp($a['name'], $b['name']));
 
-            $entries[] = self::entry('leave', Carbon::parse($dateString), $today, $people);
+            $entries[] = self::entry($type, Carbon::parse($dateString), $today, $people);
         }
 
         return $entries;

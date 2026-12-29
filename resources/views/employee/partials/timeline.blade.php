@@ -33,7 +33,7 @@
             <span class="material-symbols-outlined text-[32px] text-gray-300">event_busy</span>
             <p class="mt-2 text-[13px] font-semibold text-gray-500">Belum ada kabar untuk ditampilkan</p>
             <p class="mt-1 text-[12px] text-gray-400">
-                Belum ada riwayat izin/cuti/sakit, pengumuman, maupun ulang tahun yang tercatat.
+                Belum ada riwayat izin/cuti/sakit, WFH, pengumuman, maupun ulang tahun yang tercatat.
             </p>
         </div>
     @endif
@@ -177,24 +177,33 @@
                     @endif
                 </article>
             @else
+                {{-- Izin dan WFH: susunannya sama, tapi kartunya terpisah dan WFH diberi ikon rumah
+                     berwarna biru supaya tidak terbaca sebagai orang yang tidak masuk. --}}
+                @php $isWfh = $entry['type'] === 'wfh'; @endphp
                 <article class="js-timeline-entry {{ $entryPage === 1 ? '' : 'hidden' }} rounded-xl border border-gray-200 bg-white shadow-sm p-4"
                          data-timeline-page="{{ $entryPage }}">
                     <div class="flex items-center gap-3">
-                        <div class="w-11 h-11 rounded-xl border border-gray-200 bg-white flex items-center justify-center shrink-0 overflow-hidden">
-                            @if($timelineCompany['logo'])
+                        <div class="w-11 h-11 rounded-xl border {{ $isWfh ? 'border-blue-200 bg-blue-50' : 'border-gray-200 bg-white' }} flex items-center justify-center shrink-0 overflow-hidden">
+                            @if($isWfh)
+                                <span class="material-symbols-outlined text-[22px] text-blue-600">home_work</span>
+                            @elseif($timelineCompany['logo'])
                                 <img src="{{ $timelineCompany['logo'] }}" alt="{{ $timelineCompany['name'] }}" class="w-full h-full object-contain p-1">
                             @else
                                 <span class="material-symbols-outlined text-[22px] text-gray-400">domain</span>
                             @endif
                         </div>
                         <div class="min-w-0">
-                            <div class="text-[14px] font-black text-gray-900 truncate">{{ $timelineCompany['name'] }}</div>
+                            <div class="text-[14px] font-black text-gray-900 truncate">{{ $isWfh ? 'Bekerja dari Rumah' : $timelineCompany['name'] }}</div>
                             <div class="text-[12px] text-gray-400">{{ $entry['relative_label'] }}</div>
                         </div>
                     </div>
 
                     <p class="mt-3 text-[13px] text-gray-700 leading-relaxed">
-                        Pada tanggal {{ $entry['date_short'] }}, terdapat karyawan yang melakukan izin / cuti / sakit :
+                        @if($isWfh)
+                            Pada tanggal {{ $entry['date_short'] }}, karyawan berikut bekerja dari rumah (WFH) :
+                        @else
+                            Pada tanggal {{ $entry['date_short'] }}, terdapat karyawan yang melakukan izin / cuti / sakit :
+                        @endif
                     </p>
 
                     <ul class="mt-2 space-y-1.5 list-disc pl-5">
@@ -204,7 +213,9 @@
                                 @if($person['department'])
                                     <span class="text-gray-500">({{ $person['department'] }})</span>
                                 @endif
-                                - {{ $person['detail'] }}
+                                @if($person['detail'])
+                                    - {{ $person['detail'] }}
+                                @endif
                             </li>
                         @endforeach
                     </ul>
