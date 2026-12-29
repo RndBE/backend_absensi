@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EmployeeSessionLifetime;
 use App\Http\Middleware\EnsureEmployeeActive;
+use App\Http\Middleware\PreventDuplicateSubmission;
 use App\Http\Middleware\ServiceApiKey;
 use App\Http\Middleware\TessaActor;
 use App\Http\Middleware\TessaApiKey;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tessa.api' => TessaApiKey::class,      // alias lama (kompatibilitas)
             'service.api' => ServiceApiKey::class,  // sistem lain baca data HRIS (mis. inventory)
             'employee.active' => EnsureEmployeeActive::class, // API app: karyawan nonaktif/resign dipaksa logout
+            'submit.once' => PreventDuplicateSubmission::class, // formulir app: kiriman ulang tidak tercatat dua kali
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

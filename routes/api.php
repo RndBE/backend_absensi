@@ -92,7 +92,7 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
 
     // Attendance Requests (Pengajuan Presensi)
     Route::get('/attendance-requests', [AttendanceRequestController::class, 'index']);
-    Route::post('/attendance-requests', [AttendanceRequestController::class, 'store']);
+    Route::post('/attendance-requests', [AttendanceRequestController::class, 'store'])->middleware('submit.once');
     Route::get('/attendance-requests/{id}', [AttendanceRequestController::class, 'show']);
 
     // Leave (Cuti)
@@ -100,12 +100,12 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
     Route::get('/leave/types', [LeaveController::class, 'types']);
     Route::get('/leave/company-timeline', [LeaveController::class, 'companyTimeline']);
     Route::get('/leave/requests', [LeaveController::class, 'index']);
-    Route::post('/leave/requests', [LeaveController::class, 'store']);
+    Route::post('/leave/requests', [LeaveController::class, 'store'])->middleware('submit.once');
     Route::get('/leave/requests/{id}', [LeaveController::class, 'show']);
 
     // Overtime (Lembur)
     Route::get('/overtime/requests', [OvertimeController::class, 'index']);
-    Route::post('/overtime/requests', [OvertimeController::class, 'store']);
+    Route::post('/overtime/requests', [OvertimeController::class, 'store'])->middleware('submit.once');
     Route::get('/overtime/check-shift', [OvertimeController::class, 'checkShift']);
     Route::get('/overtime/requests/{id}', [OvertimeController::class, 'show']);
 
@@ -134,7 +134,7 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
 
     // Budget / Reimbursement
     Route::get('/budget/requests', [BudgetController::class, 'index']);
-    Route::post('/budget/requests', [BudgetController::class, 'store']);
+    Route::post('/budget/requests', [BudgetController::class, 'store'])->middleware('submit.once');
     Route::get('/budget/item-types', [BudgetController::class, 'itemTypes']);
     Route::get('/budget/detect-zone', [BudgetController::class, 'detectZone']);
     Route::get('/budget/assignment-letters', [BudgetController::class, 'assignmentLetters']);
@@ -160,14 +160,14 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
 
     // Travel Reports (LHP)
     Route::get('/travel-reports', [TravelReportController::class, 'index']);
-    Route::post('/travel-reports', [TravelReportController::class, 'store']);
-    Route::put('/travel-reports/{id}', [TravelReportController::class, 'update']);
+    Route::post('/travel-reports', [TravelReportController::class, 'store'])->middleware('submit.once');
+    Route::put('/travel-reports/{id}', [TravelReportController::class, 'update'])->middleware('submit.once');
     Route::get('/travel-reports/available-requests', [TravelReportController::class, 'availableRequests']);
     Route::get('/travel-reports/{id}', [TravelReportController::class, 'show']);
 
     // LPJ
     Route::get('/lpj', [LpjController::class, 'index']);
-    Route::post('/lpj', [LpjController::class, 'store']);
+    Route::post('/lpj', [LpjController::class, 'store'])->middleware('submit.once');
     Route::get('/lpj/available-requests', [LpjController::class, 'availableRequests']);
     Route::get('/lpj/{id}', [LpjController::class, 'show'])->whereNumber('id');
 
@@ -184,7 +184,7 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
     Route::delete('/profile/signature', [ProfileController::class, 'deleteSignature']);
 
     // Data Change Requests (Perubahan Data)
-    Route::post('/data-change-requests', [ProfileController::class, 'requestDataChange']);
+    Route::post('/data-change-requests', [ProfileController::class, 'requestDataChange'])->middleware('submit.once');
     Route::get('/data-change-requests', [ProfileController::class, 'dataChangeRequests']);
 
     // Employees (Pegawai)
