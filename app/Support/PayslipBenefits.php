@@ -4,6 +4,9 @@ namespace App\Support;
 
 class PayslipBenefits
 {
+    /** Batas gaji dasar iuran BPJS Kesehatan, sama dengan setting kes_cap (Rp 12.000.000). */
+    private const KESEHATAN_SALARY_CAP = 12_000_000.0;
+
     public static function from(array $bpjsData = [], mixed $components = []): array
     {
         $items = [];
@@ -109,7 +112,7 @@ class PayslipBenefits
         }
 
         if ($basis['kesehatan'] > 0) {
-            self::pushCalculatedContribution($items, $seen, $notes, $seenNotes, 'BPJS Kesehatan Perusahaan', 'BPJS Kesehatan Perusahaan', $basis['kesehatan'], 4);
+            self::pushCalculatedContribution($items, $seen, $notes, $seenNotes, 'BPJS Kesehatan Perusahaan', 'BPJS Kesehatan Perusahaan', min($basis['kesehatan'], self::KESEHATAN_SALARY_CAP), 4);
         }
     }
 
