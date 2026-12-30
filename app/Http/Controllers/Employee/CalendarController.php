@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Employee;
 
 use App\Http\Controllers\Controller;
+use App\Support\CalendarSheet;
 use App\Support\CompanyCalendar;
 use Illuminate\Http\Request;
 
@@ -16,6 +17,7 @@ class CalendarController extends Controller
 
         return view('employee.calendar.index', [
             'calendar' => $calendar,
+            'bands' => CalendarSheet::bands($calendar['days']),
             // Sel kosong sebelum tanggal 1, minggu dimulai hari Senin.
             'leadingBlanks' => $month->dayOfWeekIso - 1,
             'previousMonth' => $month->copy()->subMonth()->format('Y-m'),

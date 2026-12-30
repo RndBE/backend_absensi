@@ -187,6 +187,22 @@ class CompanyCalendarTest extends TestCase
         $this->assertSame('22:00 - 06:00', $days['2027-01-09']['schedule']['time'], 'jadwal khusus mengalahkan template');
     }
 
+    public function test_a_holiday_tells_the_app_which_picture_to_show(): void
+    {
+        DB::table('holidays')->insert([
+            ['company_id' => 1, 'date' => '2027-03-10', 'name' => 'Hari Raya Idul Fitri 1448 Hijriah', 'is_national' => true],
+            ['company_id' => 1, 'date' => '2027-03-12', 'name' => 'Cuti Bersama Idul Fitri 1448 Hijriah', 'is_national' => true],
+            ['company_id' => 1, 'date' => '2027-03-15', 'name' => 'Libur Kantor', 'is_national' => false],
+        ]);
+
+        $days = $this->days('2027-03');
+        $picture = fn (string $date) => collect($days[$date]['items'][0])->only('detail', 'theme', 'is_collective_leave')->all();
+
+        $this->assertSame(['detail' => 'Libur nasional', 'theme' => 'eid_al_fitr', 'is_collective_leave' => false], $picture('2027-03-10'));
+        $this->assertSame(['detail' => 'Cuti bersama', 'theme' => 'eid_al_fitr', 'is_collective_leave' => true], $picture('2027-03-12'));
+        $this->assertSame(['detail' => 'Libur perusahaan', 'theme' => null, 'is_collective_leave' => false], $picture('2027-03-15'));
+    }
+
     public function test_a_shift_on_a_holiday_keeps_both_the_shift_and_the_holiday(): void
     {
         DB::table('holidays')->insert(['company_id' => 1, 'date' => '2027-01-01', 'name' => 'Tahun Baru 2027']);
@@ -379,6 +395,13 @@ class CompanyCalendarTest extends TestCase
             ->assertSee('Bawa laptop')
             ->assertSee('month=2026-12', false)
             ->assertSee('month=2027-02', false);
+
+        // Semua tanggal ikut dikirim, tetapi hanya satu lembar dan satu rincian yang tampil.
+        $html = $this->get('/employee/calendar?month=2027-01')->getContent();
+        foreach (['data-calendar-sheet', 'data-calendar-detail'] as $part) {
+            $this->assertSame(31, preg_match_all("/<div $part=\"[^>]*>/", $html));
+            $this->assertSame(30, preg_match_all("/<div $part=\"[^>]* hidden\s*>/", $html));
+        }
     }
 
     private function asHr(): static

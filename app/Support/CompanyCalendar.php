@@ -64,12 +64,20 @@ class CompanyCalendar
         $items = [];
 
         foreach ($holidays as $date => $holiday) {
+            $name = $holiday->name ?: 'Hari libur';
+            $isCollective = HolidayTheme::isCollectiveLeave($name);
+
+            // Import menyimpan cuti bersama sebagai libur nasional juga, jadi namanya diperiksa lebih dulu.
             // Kolom is_national bisa belum ada di skema lama; tanpa keterangan dianggap nasional.
-            $items[$date][] = self::item(
-                'holiday',
-                $holiday->name ?: 'Hari libur',
-                $holiday->is_national === false ? 'Libur perusahaan' : 'Libur nasional',
-            );
+            $items[$date][] = [
+                ...self::item('holiday', $name, match (true) {
+                    $isCollective => 'Cuti bersama',
+                    $holiday->is_national === false => 'Libur perusahaan',
+                    default => 'Libur nasional',
+                }),
+                'theme' => HolidayTheme::of($name),
+                'is_collective_leave' => $isCollective,
+            ];
         }
 
         $events = self::events($employee, $start, $end);

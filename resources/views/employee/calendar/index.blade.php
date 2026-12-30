@@ -5,12 +5,12 @@
 @php
     // Kelas ditulis utuh karena Tailwind memindai berkas ini sebagai teks.
     $styles = [
-        'holiday' => ['dot' => 'bg-red-500', 'icon' => 'celebration', 'box' => 'bg-red-50 text-red-600'],
-        'event' => ['dot' => 'bg-blue-600', 'icon' => 'event', 'box' => 'bg-blue-50 text-blue-600'],
-        'leave' => ['dot' => 'bg-amber-500', 'icon' => 'event_available', 'box' => 'bg-amber-50 text-amber-600'],
-        'wfh' => ['dot' => 'bg-teal-500', 'icon' => 'home_work', 'box' => 'bg-teal-50 text-teal-600'],
-        'colleague' => ['dot' => 'bg-slate-500', 'icon' => 'person_off', 'box' => 'bg-slate-100 text-slate-600'],
-        'birthday' => ['dot' => 'bg-purple-500', 'icon' => 'cake', 'box' => 'bg-purple-50 text-purple-600'],
+        'holiday' => ['color' => 'bg-red-600', 'icon' => 'flag'],
+        'event' => ['color' => 'bg-blue-600', 'icon' => 'event', 'band' => 'bg-blue-600/15'],
+        'leave' => ['color' => 'bg-amber-600', 'icon' => 'event_available', 'band' => 'bg-amber-600/15'],
+        'wfh' => ['color' => 'bg-teal-600', 'icon' => 'home_work', 'band' => 'bg-teal-600/15'],
+        'colleague' => ['color' => 'bg-slate-500', 'icon' => 'person_off'],
+        'birthday' => ['color' => 'bg-purple-600', 'icon' => 'cake'],
     ];
     $days = collect($calendar['days']);
     // Yang dibuka pertama: hari ini, atau tanggal pertama yang ada isinya di bulan lain.
@@ -29,104 +29,128 @@
         <p class="mt-1 text-[13px] text-gray-500">Hari libur, acara kantor, ulang tahun, cuti rekan, serta jadwal dan cuti Anda.</p>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-5 lg:items-start">
-        <section class="rounded-xl border border-gray-200 bg-white shadow-sm p-3 sm:p-5 lg:col-span-3">
-            <div class="flex items-center justify-between gap-2">
+    {{-- Kalender sobek: lembar tanggal terpilih, kisi bulan, lalu rinciannya. Di layar lebar kisinya di kanan. --}}
+    <div class="grid gap-4 lg:grid-cols-5 lg:grid-rows-[auto_1fr] lg:gap-x-6">
+        <section class="isolate lg:col-span-2" aria-live="polite">
+            <div class="cal-head relative z-20 flex h-14 items-center justify-between rounded-t-2xl px-2 text-white">
                 <a href="{{ route('employee.calendar.index', ['month' => $previousMonth]) }}" title="Bulan sebelumnya" aria-label="Bulan sebelumnya"
-                   class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 transition">
+                   class="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-white/10 transition">
                     <span class="material-symbols-outlined">chevron_left</span>
                 </a>
-                <div class="text-center">
-                    <h2 class="text-[16px] font-black text-gray-900">{{ $calendar['month_label'] }}</h2>
+                <div class="text-center leading-tight">
+                    <h2 class="text-[16px] font-black">{{ $calendar['month_label'] }}</h2>
                     @unless($isCurrentMonth)
-                        <a href="{{ route('employee.calendar.index') }}" class="text-[12px] font-bold text-indigo-600 hover:underline">Ke bulan ini</a>
+                        <a href="{{ route('employee.calendar.index') }}" class="text-[12px] font-bold text-red-200 hover:underline">Ke bulan ini</a>
                     @endunless
                 </div>
                 <a href="{{ route('employee.calendar.index', ['month' => $nextMonth]) }}" title="Bulan berikutnya" aria-label="Bulan berikutnya"
-                   class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 transition">
+                   class="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-white/10 transition">
                     <span class="material-symbols-outlined">chevron_right</span>
                 </a>
             </div>
+            <div class="cal-pad">
+                @foreach($days as $day)
+                    @php $date = \Illuminate\Support\Carbon::parse($day['date'])->locale('id'); @endphp
+                    <div data-calendar-sheet="{{ $day['date'] }}" class="cal-sheet" @if($day['date'] !== $selected) hidden @endif>
+                        <div class="min-w-0 flex-1">
+                            <div class="{{ $date->isSunday() || collect($day['items'])->contains('type', 'holiday') ? 'text-red-600' : 'text-gray-900' }}">
+                                <div class="text-[15px] font-bold leading-tight">{{ $date->translatedFormat('l') }}</div>
+                                <div class="text-[84px] font-black leading-[0.98] tracking-[-4px]">{{ $date->day }}</div>
+                            </div>
+                            {{-- Nama hari libur bisa panjang, dan saat itu baris jamnya kosong. --}}
+                            <div class="{{ isset($day['schedule']['time']) ? 'truncate' : 'line-clamp-2' }} text-[12.5px] leading-snug text-gray-500">{{ \App\Support\CalendarSheet::status($day) }}</div>
+                            <div class="truncate text-[12.5px] leading-snug text-gray-500">{{ $day['schedule']['time'] ?? '' }}</div>
+                        </div>
+                        @include('employee.calendar._scene', ['scene' => \App\Support\CalendarSheet::scene($day)])
+                    </div>
+                @endforeach
+            </div>
+        </section>
 
-            <div class="mt-3 grid grid-cols-7 text-center text-[11px] font-bold text-gray-400" aria-hidden="true">
+        <section class="relative z-10 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm sm:p-5 lg:col-span-3 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-start">
+            <div class="grid grid-cols-7 text-center text-[11.5px] font-bold text-gray-500" aria-hidden="true">
                 @foreach(['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as $name)
-                    <div class="py-1.5">{{ $name }}</div>
+                    <div class="py-1.5 {{ $loop->last ? 'text-red-600' : '' }}">{{ $name }}</div>
                 @endforeach
             </div>
 
-            <div class="grid grid-cols-7 gap-1">
+            <div class="grid grid-cols-7">
                 @for($i = 0; $i < $leadingBlanks; $i++)
                     <div></div>
                 @endfor
                 @foreach($days as $day)
                     @php
                         $types = collect($day['items'])->pluck('type')->unique();
-                        $isHoliday = $types->contains('holiday');
-                        $isOff = $isHoliday || ($day['schedule']['is_off'] ?? false);
+                        $isRed = $types->contains('holiday') || ($leadingBlanks + $loop->index) % 7 === 6;
+                        $band = $bands[$day['date']] ?? null;
                         $summary = collect($day['items'])->map(fn ($item) => $item['label'].': '.$item['title'])->join(', ');
                     @endphp
                     <button type="button" data-calendar-day="{{ $day['date'] }}" aria-pressed="{{ $day['date'] === $selected ? 'true' : 'false' }}"
-                            aria-label="{{ $day['date_label'] }}{{ $summary ? '. '.$summary : '' }}"
-                            class="group flex h-12 sm:h-14 flex-col items-center justify-center gap-1 rounded-lg border border-transparent cursor-pointer transition hover:bg-gray-100 aria-pressed:border-indigo-600 aria-pressed:bg-indigo-50">
-                        <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[13px] font-bold tabular-nums
-                            {{ $day['date'] === $calendar['today'] ? 'bg-indigo-600 text-white' : ($isHoliday ? 'text-red-600' : ($isOff ? 'text-gray-400' : 'text-gray-800')) }}">{{ (int) substr($day['date'], 8) }}</span>
-                        <span class="flex h-1.5 items-center gap-px sm:gap-0.5">
+                            aria-label="{{ $day['date_label'] }}{{ $summary ? '. '.$summary : '' }}" style="--day: {{ $loop->index }}"
+                            class="cal-day group">
+                        @if($band)
+                            <span class="cal-band {{ $styles[$band['type']]['band'] }} {{ $band['joins_previous'] ? 'left-0' : 'left-1 rounded-l-[10px]' }} {{ $band['joins_next'] ? 'right-0' : 'right-1 rounded-r-[10px]' }}"></span>
+                        @endif
+                        <span class="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-bold tabular-nums transition-colors
+                            {{ $day['date'] === $calendar['today'] ? 'bg-indigo-600 text-white' : ($isRed ? 'text-red-600' : (($day['schedule']['is_off'] ?? false) ? 'text-gray-400' : 'text-gray-800')) }}">{{ (int) substr($day['date'], 8) }}</span>
+                        <span class="cal-dots">
                             @foreach($types as $type)
-                                <span class="h-1.5 w-1.5 rounded-full {{ $styles[$type]['dot'] }}"></span>
+                                <span class="h-1.5 w-1.5 rounded-full {{ $styles[$type]['color'] }}"></span>
                             @endforeach
                         </span>
                     </button>
                 @endforeach
             </div>
 
-            <div class="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-gray-100 pt-3 text-[11px] text-gray-500">
+            <div class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[11px] text-gray-500">
                 @foreach(\App\Support\CompanyCalendar::TYPES as $type => $label)
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full {{ $styles[$type]['dot'] }}"></span>{{ $label }}</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full {{ $styles[$type]['color'] }}"></span>{{ $label }}</span>
                 @endforeach
             </div>
         </section>
 
-        <section class="rounded-xl border border-gray-200 bg-white shadow-sm lg:col-span-2" aria-live="polite">
+        <section class="relative z-10 lg:col-span-2 lg:row-start-2" aria-live="polite">
             {{-- Rincian semua tanggal dirender server supaya isinya tetap di-escape Blade; JS hanya memilih. --}}
             @foreach($days as $day)
                 <div data-calendar-detail="{{ $day['date'] }}" @if($day['date'] !== $selected) hidden @endif>
-                    <div class="border-b border-gray-100 px-5 py-4">
-                        <h3 class="text-[14px] font-black text-gray-900">{{ $day['date_label'] }}</h3>
-                        @if($day['schedule'])
-                            <p class="mt-1 text-[12px] text-gray-500">
-                                {{ $day['schedule']['is_off'] ? 'Anda libur' : 'Jadwal Anda: '.$day['schedule']['name'].($day['schedule']['time'] ? ', '.$day['schedule']['time'] : '') }}
-                            </p>
-                        @endif
-                    </div>
-                    <div class="divide-y divide-gray-100">
-                        @forelse($day['items'] as $item)
-                            <div class="flex items-start gap-3 px-5 py-3.5">
-                                <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {{ $styles[$item['type']]['box'] }}">
-                                    <span class="material-symbols-outlined text-[18px]">{{ $styles[$item['type']]['icon'] }}</span>
+                    <h3 class="px-1 text-[15px] font-black text-gray-900">{{ $day['date_label'] }}</h3>
+                    @if($day['items'] === [])
+                        <p class="mt-1.5 px-1 text-[13px] text-gray-500">Tidak ada libur atau acara di tanggal ini.</p>
+                    @endif
+                    {{-- Dikelompokkan per jenis: beberapa rekan yang cuti cukup satu judul. --}}
+                    <div class="stagger mt-2.5 space-y-2.5">
+                        @foreach(collect($day['items'])->groupBy('type') as $type => $items)
+                            <div class="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm">
+                                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white {{ $styles[$type]['color'] }}">
+                                    <span class="material-symbols-outlined text-[20px]">{{ $styles[$type]['icon'] }}</span>
                                 </span>
-                                <div class="min-w-0 flex-1">
-                                    <div class="text-[11px] font-bold text-gray-400">{{ $item['label'] }}</div>
-                                    <div class="text-[13.5px] font-bold text-gray-900 break-words">{{ $item['title'] }}</div>
-                                    @if($item['detail'])
-                                        <div class="mt-0.5 text-[12px] text-gray-500">{{ $item['detail'] }}</div>
-                                    @endif
-                                    @if($item['range'])
-                                        <div class="mt-0.5 text-[12px] text-gray-500">{{ $item['range'] }}</div>
-                                    @endif
-                                    @if($item['location'])
-                                        <div class="mt-0.5 flex items-start gap-1 text-[12px] text-gray-500">
-                                            <span class="material-symbols-outlined text-[15px] shrink-0">location_on</span>
-                                            <span class="min-w-0 break-words">{{ $item['location'] }}</span>
+                                <div class="min-w-0 flex-1 space-y-2.5">
+                                    @foreach($items as $item)
+                                        <div>
+                                            @if($loop->first)
+                                                <div class="text-[11.5px] text-gray-500">{{ $item['label'] }}</div>
+                                            @endif
+                                            <div class="text-[14px] font-bold text-gray-900 break-words">{{ $item['title'] }}</div>
+                                            @if($item['detail'])
+                                                <div class="mt-0.5 text-[12.5px] text-gray-500">{{ $item['detail'] }}</div>
+                                            @endif
+                                            @if($item['range'])
+                                                <div class="mt-0.5 text-[12.5px] text-gray-500">{{ $item['range'] }}</div>
+                                            @endif
+                                            @if($item['location'])
+                                                <div class="mt-0.5 flex items-start gap-1 text-[12.5px] text-gray-500">
+                                                    <span class="material-symbols-outlined text-[15px] shrink-0">location_on</span>
+                                                    <span class="min-w-0 break-words">{{ $item['location'] }}</span>
+                                                </div>
+                                            @endif
+                                            @if($item['description'])
+                                                <p class="mt-1.5 text-[13px] leading-relaxed text-gray-700 whitespace-pre-line break-words">{{ $item['description'] }}</p>
+                                            @endif
                                         </div>
-                                    @endif
-                                    @if($item['description'])
-                                        <p class="mt-1.5 text-[12.5px] leading-relaxed text-gray-600 whitespace-pre-line break-words">{{ $item['description'] }}</p>
-                                    @endif
+                                    @endforeach
                                 </div>
                             </div>
-                        @empty
-                            <p class="px-5 py-6 text-center text-[13px] text-gray-400">Tidak ada libur atau acara di tanggal ini.</p>
-                        @endforelse
+                        @endforeach
                     </div>
                 </div>
             @endforeach
@@ -138,13 +162,80 @@
 @push('scripts')
 <script>
     (function () {
-        const days = document.querySelectorAll('[data-calendar-day]');
+        const days = [...document.querySelectorAll('[data-calendar-day]')];
         const details = document.querySelectorAll('[data-calendar-detail]');
+        const sheets = [...document.querySelectorAll('[data-calendar-sheet]')];
+        const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+        let current = sheets.find((sheet) => ! sheet.hidden);
+        let layer = 1;
 
-        days.forEach((day) => day.addEventListener('click', () => {
+        const settled = { transform: 'none', opacity: 1 };
+        const fallen = { transform: 'perspective(700px) translate(-10px, 210px) rotateZ(-9deg) rotateX(-40deg)', opacity: 0 };
+        // Memudar di separuh akhir jatuhnya, supaya tidak menutupi rincian di bawahnya.
+        const falling = [settled, { opacity: 1, offset: 0.5 }, fallen];
+        const placing = [fallen, { opacity: 1, offset: 0.5 }, settled];
+
+        // Lembar selain yang terpilih disembunyikan begitu selesai bergerak.
+        function tidy() {
+            sheets.forEach((sheet) => {
+                sheet.hidden = sheet !== current && ! sheet.moving;
+                if (sheet.hidden) sheet.classList.remove('is-torn');
+            });
+        }
+
+        function move(sheet, frames, easing) {
+            sheet.moving?.cancel();
+            sheet.style.zIndex = ++layer;
+            sheet.classList.add('is-torn');
+            const moving = sheet.moving = sheet.animate(frames, { duration: 560, easing });
+            moving.onfinish = () => {
+                sheet.moving = null;
+                if (sheet === current) {
+                    sheet.classList.remove('is-torn');
+                    // Terpasang lagi: semua lembar di bawahnya sudah tertutup.
+                    sheets.forEach((other) => { if (other !== sheet && ! other.moving) other.hidden = true; });
+                }
+                tidy();
+            };
+        }
+
+        function turnTo(next) {
+            const previous = current;
+            if (next === previous) return;
+            const forward = next.dataset.calendarSheet > previous.dataset.calendarSheet;
+            current = next;
+            next.moving?.cancel();
+            next.moving = null;
+            next.classList.remove('is-torn');
+            next.hidden = false;
+
+            if (still.matches || ! next.animate) return tidy();
+            if (forward) {
+                // Lembar baru sudah ada di bawah; yang lama tersobek dan jatuh.
+                next.style.zIndex = 1;
+                move(previous, falling, 'cubic-bezier(.55, 0, .9, .5)');
+            } else {
+                move(next, placing, 'cubic-bezier(.1, .5, .45, 1)');
+            }
+        }
+
+        function select(day) {
+            const previous = days.find((other) => other.getAttribute('aria-pressed') === 'true');
+            if (previous === day) return;
             days.forEach((other) => other.setAttribute('aria-pressed', String(other === day)));
             details.forEach((detail) => { detail.hidden = detail.dataset.calendarDetail !== day.dataset.calendarDay; });
-        }));
+            turnTo(sheets.find((sheet) => sheet.dataset.calendarSheet === day.dataset.calendarDay));
+
+            // Penanda pilihan meluncur dari tanggal sebelumnya.
+            if (previous && ! still.matches && day.animate) {
+                day.animate([
+                    { transform: `translate(${previous.offsetLeft - day.offsetLeft}px, ${previous.offsetTop - day.offsetTop}px)` },
+                    { transform: 'none' },
+                ], { duration: 320, easing: 'cubic-bezier(.2, .7, .2, 1)', pseudoElement: '::before' });
+            }
+        }
+
+        days.forEach((day) => day.addEventListener('click', () => select(day)));
     })();
 </script>
 @endpush
