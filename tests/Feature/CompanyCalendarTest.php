@@ -98,6 +98,7 @@ class CompanyCalendarTest extends TestCase
             $table->timestamps();
         });
         (require database_path('migrations/2026_12_30_090000_create_company_events_table.php'))->up();
+        (require database_path('migrations/2026_12_30_120000_add_repeat_to_company_events_table.php'))->up();
 
         DB::table('companies')->insert([['id' => 1, 'name' => 'PT Satu'], ['id' => 2, 'name' => 'PT Dua']]);
         DB::table('departments')->insert(['id' => 1, 'name' => 'RnD']);
@@ -425,6 +426,10 @@ class CompanyCalendarTest extends TestCase
             'jam selesai sebelum jam mulai' => [['start_time' => '13:00', 'end_time' => '09:00'], 'end_time'],
             'jam selesai tanpa jam mulai' => [['end_time' => '09:00'], 'start_time'],
             'tanggal tidak ada' => [['start_date' => '2027-02-30'], 'start_date'],
+            'pengulangan tidak dikenal' => [['repeat' => 'daily'], 'repeat'],
+            'batas ulang sebelum mulai' => [['repeat' => 'weekly', 'repeat_until' => '2027-01-11'], 'repeat_until'],
+            'ulangan mingguan lebih dari seminggu' => [['repeat' => 'weekly', 'end_date' => '2027-01-19'], 'end_date'],
+            'ulangan bulanan lebih dari 28 hari' => [['repeat' => 'monthly', 'end_date' => '2027-02-09'], 'end_date'],
         ];
     }
 
@@ -463,6 +468,96 @@ class CompanyCalendarTest extends TestCase
         $this->assertSame(1, substr_count($html, 'value="Judul Baru"'));
         $this->assertStringContainsString('value="Rapat Satu"', $html);
         $this->assertDoesNotMatchRegularExpression('/data-edit-modal\s+data-open-on-load/', $html);
+    }
+
+    public function test_a_weekly_meeting_appears_every_week_skips_holidays_and_stops_at_its_limit(): void
+    {
+        DB::table('holidays')->insert(['company_id' => 1, 'date' => '2027-01-18', 'name' => 'Libur Kantor', 'is_national' => false]);
+        $this->event([
+            'title' => 'Rapat Senin', 'start_date' => '2026-12-07', 'end_date' => '2026-12-07',
+            'start_time' => '09:00', 'end_time' => '10:00', 'repeat' => 'weekly', 'repeat_until' => '2027-02-01',
+        ]);
+
+        $january = $this->days('2027-01');
+        $mondays = array_keys(array_filter($january, fn (array $day) => in_array('event: Rapat Senin', $this->titles($day), true)));
+
+        $this->assertSame(['2027-01-04', '2027-01-11', '2027-01-25'], $mondays, 'Senin libur 18 Januari dilewati');
+        $this->assertSame('09:00 - 10:00', $january['2027-01-04']['items'][0]['detail']);
+        $this->assertSame('Setiap Senin sampai 1 Februari 2027', $january['2027-01-04']['items'][0]['range']);
+        $this->assertContains('event: Rapat Senin', $this->titles($this->days('2027-02')['2027-02-01']));
+        $this->assertSame([], $this->days('2027-02')['2027-02-08']['items'], 'sesudah batasnya tidak diulang lagi');
+        $this->assertSame([], $this->days('2026-11')['2026-11-30']['items'], 'tidak ada ulangan sebelum tanggal mulai');
+    }
+
+    public function test_a_yearly_anniversary_repeats_every_year_even_on_a_holiday(): void
+    {
+        DB::table('holidays')->insert(['company_id' => 1, 'date' => '2030-03-15', 'name' => 'Libur Nasional']);
+        $this->event(['title' => 'Ulang Tahun Kantor', 'start_date' => '2020-03-15', 'end_date' => '2020-03-15', 'repeat' => 'yearly']);
+        $this->event(['title' => 'Kabisat', 'start_date' => '2024-02-29', 'end_date' => '2024-02-29', 'repeat' => 'yearly']);
+
+        $this->assertSame(['event: Ulang Tahun Kantor'], $this->titles($this->days('2027-03')['2027-03-15']));
+        $this->assertSame('Setiap 15 Maret', $this->days('2027-03')['2027-03-15']['items'][0]['range']);
+        $this->assertSame(['holiday: Libur Nasional', 'event: Ulang Tahun Kantor'], $this->titles($this->days('2030-03')['2030-03-15']));
+        $this->assertSame(['event: Kabisat'], $this->titles($this->days('2027-02')['2027-02-28']), 'tahun tanpa 29 Februari');
+        $this->assertSame(['event: Kabisat'], $this->titles($this->days('2028-02')['2028-02-29']));
+    }
+
+    public function test_a_monthly_event_on_the_31st_falls_on_the_last_day_of_shorter_months(): void
+    {
+        $this->event(['title' => 'Tutup Buku', 'start_date' => '2026-12-31', 'end_date' => '2026-12-31', 'repeat' => 'monthly']);
+
+        $this->assertSame(['event: Tutup Buku'], $this->titles($this->days('2027-01')['2027-01-31']));
+        $this->assertSame(['event: Tutup Buku'], $this->titles($this->days('2027-02')['2027-02-28']));
+        $this->assertSame(['event: Tutup Buku'], $this->titles($this->days('2027-04')['2027-04-30']));
+        $this->assertSame('Setiap tanggal 31', $this->days('2027-04')['2027-04-30']['items'][0]['range']);
+    }
+
+    public function test_a_repeating_event_over_several_days_keeps_its_length_and_times_across_months(): void
+    {
+        $this->event([
+            'title' => 'Shift Proyek', 'start_date' => '2026-12-06', 'end_date' => '2026-12-07',
+            'start_time' => '20:00', 'end_time' => '06:00', 'repeat' => 'weekly',
+        ]);
+
+        $january = $this->days('2027-01');
+        $february = $this->days('2027-02');
+
+        $this->assertSame('Mulai 20:00', $january['2027-01-03']['items'][0]['detail']);
+        $this->assertSame('Sampai 06:00', $january['2027-01-04']['items'][0]['detail']);
+        $this->assertSame([], $january['2027-01-05']['items']);
+        $this->assertSame('Mulai 20:00', $january['2027-01-31']['items'][0]['detail']);
+        $this->assertSame('Sampai 06:00', $february['2027-02-01']['items'][0]['detail'], 'ulangan yang mulai di bulan sebelumnya');
+        $this->assertSame('31 Januari - 1 Februari 2027 · Setiap Minggu', $february['2027-02-01']['items'][0]['range']);
+    }
+
+    public function test_hr_creates_a_weekly_meeting_and_sees_its_next_date(): void
+    {
+        $this->asHr()->post('/admin/company/events', [
+            'title' => 'Rapat Mingguan', 'start_date' => '2026-12-07', 'start_time' => '09:00', 'repeat' => 'weekly',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.company.events.index'));
+
+        $event = CompanyEvent::sole();
+        $this->assertSame(['weekly', null], [$event->repeat, $event->repeat_until]);
+
+        $this->get('/admin/company/events')->assertOk()
+            ->assertSee('Rapat Mingguan')
+            ->assertSee('Setiap Senin')
+            ->assertSee('Berikutnya Senin, 4 Januari 2027');
+        $this->get('/admin/company/events?tampil=lewat')->assertDontSee('Rapat Mingguan');
+
+        $this->put("/admin/company/events/{$event->id}", [
+            'event_id' => $event->id, 'title' => 'Rapat Sekali', 'start_date' => '2027-01-12', 'repeat' => '', 'repeat_until' => '2027-03-01',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([null, null], [$event->refresh()->repeat, $event->repeat_until], 'batas ulang dibuang bila tidak diulang');
+    }
+
+    public function test_a_repeating_event_moves_to_the_past_tab_only_after_its_last_occurrence(): void
+    {
+        $this->event(['title' => 'Senam Selesai', 'start_date' => '2026-11-06', 'repeat' => 'weekly', 'repeat_until' => '2026-12-25']);
+        $this->event(['title' => 'Senam Jumat', 'start_date' => '2026-11-06', 'repeat' => 'weekly']);
+
+        $this->asHr()->get('/admin/company/events')->assertSee('Senam Jumat')->assertDontSee('Senam Selesai');
+        $this->get('/admin/company/events?tampil=lewat')->assertSee('Senam Selesai')->assertDontSee('Senam Jumat');
     }
 
     public function test_past_events_move_to_their_own_tab(): void

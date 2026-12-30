@@ -72,16 +72,28 @@ class CompanyCalendar
             );
         }
 
-        foreach (self::events($employee, $start, $end) as $event) {
-            foreach (self::datesWithin($event->start_date, $event->end_date, $start, $end) as $date) {
-                $items[$date->toDateString()][] = self::item(
-                    'event',
-                    $event->title,
-                    $event->timeLabelOn($date),
-                    range: $event->isMultiDay() ? self::rangeLabel($event->start_date, $event->end_date) : null,
-                    location: $event->location,
-                    description: $event->description,
-                );
+        $events = self::events($employee, $start, $end);
+        // Ulangan mingguan/bulanan di hari libur dilewati. Ulangan yang mulai di bulan sebelumnya
+        // (acara beberapa hari) juga perlu dicek, jadi rentang liburnya dimulai sebulan lebih awal.
+        $skipDates = $events->contains(fn (CompanyEvent $event) => $event->isRepeating())
+            ? CompanyEvent::holidayDates((int) $employee->company_id, $start->copy()->subDays(CompanyEvent::MAX_DAYS['monthly']), $end)
+            : [];
+
+        foreach ($events as $event) {
+            foreach ($event->occurrencesBetween($start, $end, $skipDates) as [$from, $to]) {
+                $range = $from->isSameDay($to) ? null : self::rangeLabel($from, $to);
+                $repeat = $event->repeatLabel();
+
+                foreach (self::datesWithin($from, $to, $start, $end) as $date) {
+                    $items[$date->toDateString()][] = self::item(
+                        'event',
+                        $event->title,
+                        $event->timeLabelOn($date, $from, $to),
+                        range: $range && $repeat ? "$range · $repeat" : ($range ?? $repeat),
+                        location: $event->location,
+                        description: $event->description,
+                    );
+                }
             }
         }
 

@@ -35,6 +35,23 @@
     </div>
 </div>
 <p class="text-[11px] text-gray-400">Tanpa tanggal selesai = acara satu hari. Tanpa jam = sepanjang hari. Untuk acara beberapa hari, jam mulai berlaku di hari pertama dan jam selesai di hari terakhir.</p>
+<div class="grid gap-3 items-end {{ $event ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-1 2xl:grid-cols-2' }}">
+    <div>
+        <label class="{{ $label }}">Ulangi</label>
+        @php($repeat = $value('repeat', $event?->repeat))
+        <select name="repeat" class="{{ $input }} bg-white">
+            <option value="">Tidak diulang</option>
+            @foreach(\App\Models\CompanyEvent::REPEATS as $key => $text)
+                <option value="{{ $key }}" @selected($repeat === $key)>{{ $text }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <label class="{{ $label }}">Ulangi sampai <span class="font-semibold text-gray-400">opsional</span></label>
+        <input type="date" name="repeat_until" value="{{ $value('repeat_until', $event?->repeat_until?->toDateString()) }}" class="{{ $input }} [color-scheme:light]">
+    </div>
+</div>
+<p class="text-[11px] text-gray-400">Diulang mengikuti tanggal mulai: setiap minggu di hari yang sama, setiap bulan di tanggal yang sama, setiap tahun di tanggal dan bulan yang sama. Kosongkan "Ulangi sampai" bila terus berulang. Ulangan mingguan dan bulanan yang jatuh di hari libur dilewati.</p>
 <div>
     <label class="{{ $label }}">Lokasi <span class="font-semibold text-gray-400">opsional</span></label>
     <input type="text" name="location" value="{{ $value('location', $event?->location) }}" maxlength="200" class="{{ $input }}" placeholder="Aula lantai 2">

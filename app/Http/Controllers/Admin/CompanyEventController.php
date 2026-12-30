@@ -7,7 +7,10 @@ use App\Models\Company;
 use App\Models\CompanyEvent;
 use App\Models\Employee;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Acara kantor yang tampil di Kalender karyawan (app dan portal).
@@ -20,16 +23,58 @@ class CompanyEventController extends Controller
     public function index(Request $request)
     {
         $showPast = $request->query('tampil') === 'lewat';
-        $today = Carbon::today()->toDateString();
-        $events = CompanyEvent::with('creator:id,full_name')->where('company_id', $this->companyId());
+        $today = Carbon::today();
+        $companyId = $this->companyId();
+        // Ulangan di hari libur dilewati, jadi "berikutnya" juga harus melewatinya.
+        $holidays = CompanyEvent::holidayDates($companyId, $today, $today->copy()->addYears(2));
+
+        // Acara berulang tidak punya satu tanggal untuk diurutkan di database, jadi daftarnya
+        // disusun di sini. Jumlah acara satu perusahaan kecil.
+        $next = [];
+        $events = CompanyEvent::with('creator:id,full_name')
+            ->where('company_id', $companyId)
+            ->get()
+            ->filter(function (CompanyEvent $event) use ($today, $holidays, $showPast, &$next) {
+                $over = $event->isOver($today);
+                if (! $over) {
+                    // Tanpa libur sebagai cadangan: sisa ulangannya semua jatuh di hari libur.
+                    $next[$event->id] = ($event->nextOccurrence($today, $holidays) ?? $event->nextOccurrence($today))[0];
+                }
+
+                return $showPast === $over;
+            });
+
+        $events = $showPast
+            ? $events->sortBy([
+                fn (CompanyEvent $a, CompanyEvent $b) => $this->lastDate($b) <=> $this->lastDate($a),
+                fn (CompanyEvent $a, CompanyEvent $b) => $b->id <=> $a->id,
+            ])
+            : $events->sortBy([
+                fn (CompanyEvent $a, CompanyEvent $b) => $next[$a->id]->toDateString() <=> $next[$b->id]->toDateString(),
+                fn (CompanyEvent $a, CompanyEvent $b) => (string) $a->start_time <=> (string) $b->start_time,
+                fn (CompanyEvent $a, CompanyEvent $b) => $a->id <=> $b->id,
+            ]);
+
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $perPage = 15;
 
         return view('admin.company-events.index', [
             'showPast' => $showPast,
-            'events' => ($showPast
-                ? $events->whereDate('end_date', '<', $today)->orderByDesc('start_date')->orderByDesc('id')
-                : $events->whereDate('end_date', '>=', $today)->orderBy('start_date')->orderBy('start_time')->orderBy('id')
-            )->paginate(15)->withQueryString(),
+            'next' => $next,
+            'events' => (new LengthAwarePaginator(
+                $events->values()->forPage($page, $perPage)->values(),
+                $events->count(),
+                $perPage,
+                $page,
+                ['path' => $request->url(), 'pageName' => 'page'],
+            ))->withQueryString(),
         ]);
+    }
+
+    /** Tanggal terakhir acara yang sudah lewat, untuk mengurutkan tab "Sudah lewat". */
+    private function lastDate(CompanyEvent $event): string
+    {
+        return ($event->isRepeating() && $event->repeat_until ? $event->repeat_until : $event->end_date)->toDateString();
     }
 
     public function store(Request $request)
@@ -62,7 +107,7 @@ class CompanyEventController extends Controller
     private function backToList(CompanyEvent $event, string $message)
     {
         return redirect()
-            ->route('admin.company.events.index', $event->end_date->lt(Carbon::today()) ? ['tampil' => 'lewat'] : [])
+            ->route('admin.company.events.index', $event->isOver(Carbon::today()) ? ['tampil' => 'lewat'] : [])
             ->with('success', $message);
     }
 
@@ -83,21 +128,39 @@ class CompanyEventController extends Controller
                 'date_format:H:i',
                 ...($endDate === $request->input('start_date') ? ['after:start_time'] : []),
             ],
+            'repeat' => ['nullable', Rule::in(array_keys(CompanyEvent::REPEATS))],
+            'repeat_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'location' => ['nullable', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:2000'],
         ], [
             'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
             'start_time.required_with' => 'Isi juga jam mulai bila jam selesai diisi.',
             'end_time.after' => 'Jam selesai harus sesudah jam mulai.',
+            'repeat.in' => 'Pilihan pengulangan tidak dikenal.',
+            'repeat_until.after_or_equal' => 'Batas pengulangan tidak boleh sebelum tanggal mulai.',
         ], [
             'title' => 'judul',
             'start_date' => 'tanggal mulai',
             'end_date' => 'tanggal selesai',
             'start_time' => 'jam mulai',
             'end_time' => 'jam selesai',
+            'repeat' => 'pengulangan',
+            'repeat_until' => 'batas pengulangan',
             'location' => 'lokasi',
             'description' => 'keterangan',
         ]);
+
+        $repeat = $data['repeat'] ?? null;
+        if ($repeat !== null) {
+            // Ulangan tidak boleh tumpang tindih dengan ulangan berikutnya.
+            $days = Carbon::parse($data['start_date'])->diffInDays(Carbon::parse($endDate), true) + 1;
+            $max = CompanyEvent::MAX_DAYS[$repeat];
+            if ($days > $max) {
+                throw ValidationException::withMessages([
+                    'end_date' => "Acara yang diulang ".strtolower(CompanyEvent::REPEATS[$repeat])." paling lama $max hari.",
+                ]);
+            }
+        }
 
         return [
             'title' => $data['title'],
@@ -105,6 +168,9 @@ class CompanyEventController extends Controller
             'end_date' => $endDate,
             'start_time' => $data['start_time'] ?? null,
             'end_time' => $data['end_time'] ?? null,
+            'repeat' => $repeat,
+            // Batas hanya berarti untuk acara berulang.
+            'repeat_until' => $repeat !== null ? ($data['repeat_until'] ?? null) : null,
             'location' => $data['location'] ?? null,
             'description' => $data['description'] ?? null,
         ];

@@ -40,20 +40,35 @@
             </div>
             <div class="divide-y divide-gray-100">
                 @forelse($events as $event)
+                    @php
+                        // Acara berulang di tab "Akan datang" ditandai dengan tanggal ulangan berikutnya.
+                        $upcoming = ! $showPast && $event->isRepeating() ? ($next[$event->id] ?? null) : null;
+                        $badgeDate = $upcoming ?? $event->start_date;
+                    @endphp
                     <div class="p-5">
                         <div class="flex items-start gap-3.5">
                             <div class="w-12 shrink-0 rounded-lg border py-1.5 text-center {{ $showPast ? 'border-gray-200 bg-gray-50 text-gray-500' : 'border-blue-200 bg-blue-50 text-blue-700' }}">
-                                <div class="text-[17px] font-black leading-none">{{ $event->start_date->format('j') }}</div>
-                                <div class="mt-1 text-[10px] font-bold uppercase leading-none">{{ $event->start_date->copy()->locale('id')->translatedFormat('M') }}</div>
+                                <div class="text-[17px] font-black leading-none">{{ $badgeDate->format('j') }}</div>
+                                <div class="mt-1 text-[10px] font-bold uppercase leading-none">{{ $badgeDate->copy()->locale('id')->translatedFormat('M') }}</div>
                             </div>
                             <div class="min-w-0 flex-1">
                                 <h4 class="text-[14px] font-black text-gray-900 break-words">{{ $event->title }}</h4>
                                 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-gray-500">
-                                    <span>
-                                        {{ $event->isMultiDay()
-                                            ? \App\Support\CompanyCalendar::rangeLabel($event->start_date, $event->end_date)
-                                            : $event->start_date->copy()->locale('id')->translatedFormat('l, j F Y') }}
-                                    </span>
+                                    @if($event->isRepeating())
+                                        <span class="inline-flex items-center gap-1 font-semibold text-indigo-600">
+                                            <span class="material-symbols-outlined text-[14px]">repeat</span>
+                                            {{ $event->repeatLabel() }}
+                                        </span>
+                                        @if($upcoming)
+                                            <span>Berikutnya {{ $upcoming->copy()->locale('id')->translatedFormat('l, j F Y') }}</span>
+                                        @endif
+                                    @else
+                                        <span>
+                                            {{ $event->isMultiDay()
+                                                ? \App\Support\CompanyCalendar::rangeLabel($event->start_date, $event->end_date)
+                                                : $event->start_date->copy()->locale('id')->translatedFormat('l, j F Y') }}
+                                        </span>
+                                    @endif
                                     <span class="inline-flex items-center gap-1">
                                         <span class="material-symbols-outlined text-[14px]">schedule</span>
                                         @if($event->isMultiDay() && $event->start_time && $event->end_time)
