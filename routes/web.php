@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BudgetPaymentController;
 use App\Http\Controllers\Admin\BudgetRequestController;
 use App\Http\Controllers\Admin\CompanyController;
+use App\Http\Controllers\Admin\CompanyEventController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\CompanyRegulationController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -69,6 +70,7 @@ use App\Http\Controllers\Employee\ApprovalController as EmployeeApprovalControll
 use App\Http\Controllers\Employee\TeamAttendanceController as EmployeeTeamAttendanceController;
 use App\Http\Controllers\Employee\AuthController as EmployeeAuthController;
 use App\Http\Controllers\Employee\BudgetRequestController as EmployeeBudgetRequestController;
+use App\Http\Controllers\Employee\CalendarController as EmployeeCalendarController;
 use App\Http\Controllers\Employee\CompanyInfoController as EmployeeCompanyInfoController;
 use App\Http\Controllers\Employee\DashboardController as EmployeeDashboardController;
 use App\Http\Controllers\Employee\FacePhotoController as EmployeeFacePhotoController;
@@ -243,6 +245,7 @@ Route::prefix('employee')->name('employee.')->middleware(EmployeeAuth::class)->g
     // controller memeriksa perusahaan pembaca dan memastikan pengumumannya masih tayang.
     Route::get('/announcements/{id}/image', [EmployeeAnnouncementFileController::class, 'image'])->name('announcements.image');
     Route::get('/announcements/{id}/file', [EmployeeAnnouncementFileController::class, 'file'])->name('announcements.file');
+    Route::get('/calendar', [EmployeeCalendarController::class, 'index'])->name('calendar.index');
     Route::get('/attendance/history', [EmployeeAttendanceController::class, 'history'])->name('attendance.history');
     Route::get('/attendance/{type}', [EmployeeAttendanceController::class, 'show'])
         ->whereIn('type', ['clock-in', 'clock-out'])
@@ -474,6 +477,11 @@ Route::prefix('admin')->name('admin.')->middleware([
     Route::put('/company/announcements/{announcement}', [AnnouncementController::class, 'update'])->name('company.announcements.update');
     Route::delete('/company/announcements/{announcement}', [AnnouncementController::class, 'destroy'])->name('company.announcements.destroy');
     Route::get('/company/announcements/{announcement}/image', [AnnouncementController::class, 'image'])->name('company.announcements.image');
+    // Acara kantor -> Kalender karyawan di app dan portal. Izinnya juga `company.manage`.
+    Route::get('/company/events', [CompanyEventController::class, 'index'])->name('company.events.index');
+    Route::post('/company/events', [CompanyEventController::class, 'store'])->name('company.events.store');
+    Route::put('/company/events/{event}', [CompanyEventController::class, 'update'])->name('company.events.update');
+    Route::delete('/company/events/{event}', [CompanyEventController::class, 'destroy'])->name('company.events.destroy');
     Route::post('/company/regulations', [CompanyRegulationController::class, 'store'])->name('company.regulations.store');
     Route::post('/company/regulations/import', [CompanyRegulationController::class, 'import'])->name('company.regulations.import');
     Route::put('/company/regulations/{regulation}', [CompanyRegulationController::class, 'update'])->name('company.regulations.update');

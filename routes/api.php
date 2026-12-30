@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\AttendanceLocationPingController;
 use App\Http\Controllers\Api\AttendanceRequestController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BudgetController;
+use App\Http\Controllers\Api\CalendarController;
 use App\Http\Controllers\Api\DailyReportPrefillController;
 use App\Http\Controllers\Api\DailyTokenController;
 use App\Http\Controllers\Api\CompanyInfoController;
@@ -63,6 +64,9 @@ Route::middleware(['auth:sanctum', 'employee.active'])->group(function () {
 
     // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index']);
+
+    // Kalender kantor satu bulan (?month=2027-01)
+    Route::get('/calendar', [CalendarController::class, 'index']);
 
     // Foto dan berkas pengumuman di Timeline
     Route::get('/announcements/{announcement}/image', [AnnouncementFileController::class, 'image'])->whereNumber('announcement');

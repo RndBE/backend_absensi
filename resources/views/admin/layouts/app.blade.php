@@ -136,6 +136,7 @@
                         // bersamaan saat halaman Pengumuman dibuka.
                         ['route' => 'admin.company.index', 'icon' => 'domain', 'label' => 'Info Perusahaan', 'match' => 'admin.company.index'],
                         ['route' => 'admin.company.announcements.index', 'icon' => 'campaign', 'label' => 'Pengumuman', 'match' => 'admin.company.announcements.*'],
+                        ['route' => 'admin.company.events.index', 'icon' => 'event', 'label' => 'Acara Kantor', 'match' => 'admin.company.events.*'],
                         ['route' => 'admin.attendance-settings.index', 'icon' => 'tune', 'label' => 'Pengaturan Presensi', 'match' => 'admin.attendance-settings.*'],
                         ['route' => 'admin.roles.index', 'icon' => 'badge', 'label' => 'Role', 'match' => 'admin.roles.*'],
                         ['route' => 'admin.role-permissions.index', 'icon' => 'admin_panel_settings', 'label' => 'Role Permission', 'match' => 'admin.role-permissions.*'],

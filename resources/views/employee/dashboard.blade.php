@@ -263,6 +263,13 @@
                 'color' => 'bg-slate-100 text-slate-600',
             ],
             [
+                'href' => route('employee.calendar.index'),
+                'icon' => 'calendar_month',
+                'title' => 'Kalender',
+                'description' => 'Libur & acara kantor',
+                'color' => 'bg-orange-50 text-orange-600',
+            ],
+            [
                 'href' => route('employee.company-info.index'),
                 'icon' => 'domain',
                 'title' => 'Info Perusahaan',
