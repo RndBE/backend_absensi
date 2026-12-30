@@ -43,7 +43,7 @@
     <div class="grid gap-4 lg:grid-cols-5 lg:grid-rows-[auto_1fr] lg:gap-x-6">
         <section class="isolate lg:col-span-2" aria-live="polite">
             <div class="cal-head relative z-20 flex h-14 items-center justify-between rounded-t-2xl px-2 text-white">
-                <a href="{{ route('employee.calendar.index', ['month' => $previousMonth]) }}" title="Bulan sebelumnya" aria-label="Bulan sebelumnya"
+                <a href="{{ route('employee.calendar.index', ['month' => $previousMonth]) }}" title="Bulan sebelumnya" aria-label="Bulan sebelumnya" data-calendar-turn="-1"
                    class="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-white/10 transition">
                     <span class="material-symbols-outlined">chevron_left</span>
                 </a>
@@ -53,7 +53,7 @@
                         <a href="{{ route('employee.calendar.index') }}" class="text-[12px] font-bold text-red-200 hover:underline">Ke bulan ini</a>
                     @endunless
                 </div>
-                <a href="{{ route('employee.calendar.index', ['month' => $nextMonth]) }}" title="Bulan berikutnya" aria-label="Bulan berikutnya"
+                <a href="{{ route('employee.calendar.index', ['month' => $nextMonth]) }}" title="Bulan berikutnya" aria-label="Bulan berikutnya" data-calendar-turn="1"
                    class="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-white/10 transition">
                     <span class="material-symbols-outlined">chevron_right</span>
                 </a>
@@ -84,35 +84,38 @@
                 @endforeach
             </div>
 
-            <div class="grid grid-cols-7">
-                @for($i = 0; $i < $leadingBlanks; $i++)
-                    <div></div>
-                @endfor
-                @foreach($days as $day)
-                    @php
-                        $kinds = collect($day['items'])->map($kind)->unique();
-                        $weekday = ($leadingBlanks + $loop->index) % 7;
-                        $isRed = $kinds->contains('holiday') || $weekday === 6;
-                        // Sabtu selalu abu-abu, juga untuk yang jadwalnya masuk atau belum diatur.
-                        $isGrey = $weekday === 5 || ($day['schedule']['is_off'] ?? false);
-                        $band = $bands[$day['date']] ?? null;
-                        $summary = collect($day['items'])->map(fn ($item) => $item['label'].': '.$item['title'])->join(', ');
-                    @endphp
-                    <button type="button" data-calendar-day="{{ $day['date'] }}" aria-pressed="{{ $day['date'] === $selected ? 'true' : 'false' }}"
-                            aria-label="{{ $day['date_label'] }}{{ $summary ? '. '.$summary : '' }}" style="--day: {{ $loop->index }}"
-                            class="cal-day group">
-                        @if($band)
-                            <span class="cal-band {{ $styles[$band['kind']]['band'] }} {{ $band['joins_previous'] ? 'left-0' : 'left-1 rounded-l-[10px]' }} {{ $band['joins_next'] ? 'right-0' : 'right-1 rounded-r-[10px]' }}"></span>
-                        @endif
-                        <span class="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-bold tabular-nums transition-colors
-                            {{ $day['date'] === $calendar['today'] ? 'bg-indigo-600 text-white' : ($isRed ? 'text-red-600' : ($isGrey ? 'text-gray-400' : 'text-gray-800')) }}">{{ (int) substr($day['date'], 8) }}</span>
-                        <span class="cal-dots">
-                            @foreach($kinds as $name)
-                                <span class="h-1.5 w-1.5 rounded-full {{ $styles[$name]['color'] }}"></span>
-                            @endforeach
-                        </span>
-                    </button>
-                @endforeach
+            {{-- Kisinya masuk dari arah bulannya; di layar sentuh bulan juga diganti dengan menggeser. --}}
+            <div class="cal-month">
+                <div data-calendar-month class="grid grid-cols-7 {{ [1 => 'cal-from-next', -1 => 'cal-from-previous'][$direction] ?? '' }}">
+                    @for($i = 0; $i < $leadingBlanks; $i++)
+                        <div></div>
+                    @endfor
+                    @foreach($days as $day)
+                        @php
+                            $kinds = collect($day['items'])->map($kind)->unique();
+                            $weekday = ($leadingBlanks + $loop->index) % 7;
+                            $isRed = $kinds->contains('holiday') || $weekday === 6;
+                            // Sabtu selalu abu-abu, juga untuk yang jadwalnya masuk atau belum diatur.
+                            $isGrey = $weekday === 5 || ($day['schedule']['is_off'] ?? false);
+                            $band = $bands[$day['date']] ?? null;
+                            $summary = collect($day['items'])->map(fn ($item) => $item['label'].': '.$item['title'])->join(', ');
+                        @endphp
+                        <button type="button" data-calendar-day="{{ $day['date'] }}" aria-pressed="{{ $day['date'] === $selected ? 'true' : 'false' }}"
+                                aria-label="{{ $day['date_label'] }}{{ $summary ? '. '.$summary : '' }}" style="--day: {{ $loop->index }}"
+                                class="cal-day group">
+                            @if($band)
+                                <span class="cal-band {{ $styles[$band['kind']]['band'] }} {{ $band['joins_previous'] ? 'left-0' : 'left-1 rounded-l-[10px]' }} {{ $band['joins_next'] ? 'right-0' : 'right-1 rounded-r-[10px]' }}"></span>
+                            @endif
+                            <span class="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-bold tabular-nums transition-colors
+                                {{ $day['date'] === $calendar['today'] ? 'bg-indigo-600 text-white' : ($isRed ? 'text-red-600' : ($isGrey ? 'text-gray-400' : 'text-gray-800')) }}">{{ (int) substr($day['date'], 8) }}</span>
+                            <span class="cal-dots">
+                                @foreach($kinds as $name)
+                                    <span class="h-1.5 w-1.5 rounded-full {{ $styles[$name]['color'] }}"></span>
+                                @endforeach
+                            </span>
+                        </button>
+                    @endforeach
+                </div>
             </div>
 
             <div class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[11px] text-gray-500">
@@ -254,6 +257,40 @@
         }
 
         days.forEach((day) => day.addEventListener('click', () => select(day)));
+
+        // Ganti bulan memuat halaman baru: kisi ini keluar dulu, dan kisi bulan baru masuk dari sisi lainnya.
+        const month = document.querySelector('[data-calendar-month]');
+        const turns = [...document.querySelectorAll('[data-calendar-turn]')];
+        let leaving = null;
+
+        turns.forEach((link) => link.addEventListener('click', (event) => {
+            const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+            if (opensElsewhere || still.matches || ! month.animate) return;
+            leaving?.cancel();
+            leaving = month.animate(
+                [{ transform: 'none' }, { transform: `translateX(${link.dataset.calendarTurn * -100}%)` }],
+                { duration: 260, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' },
+            );
+        }));
+
+        // Kembali lewat tombol Back menampilkan halaman yang tersimpan, dengan kisi yang sudah keluar.
+        window.addEventListener('pageshow', () => leaving?.cancel());
+
+        let start = null;
+        month.addEventListener('touchstart', (event) => {
+            const [finger, second] = event.touches;
+            start = second ? null : { x: finger.clientX, y: finger.clientY };
+        }, { passive: true });
+        month.addEventListener('touchcancel', () => { start = null; });
+        month.addEventListener('touchend', (event) => {
+            if (! start) return;
+            const x = event.changedTouches[0].clientX - start.x;
+            const y = event.changedTouches[0].clientY - start.y;
+            start = null;
+            // Hanya geseran yang jelas mendatar; yang tegak untuk menggulir halaman.
+            if (Math.abs(x) < 50 || Math.abs(x) < Math.abs(y) * 1.5) return;
+            turns.find((link) => link.dataset.calendarTurn === (x < 0 ? '1' : '-1')).click();
+        });
     })();
 </script>
 @endpush

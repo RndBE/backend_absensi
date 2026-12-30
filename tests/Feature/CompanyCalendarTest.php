@@ -326,6 +326,29 @@ class CompanyCalendarTest extends TestCase
         }
     }
 
+    public function test_the_portal_grid_slides_in_from_the_side_of_the_month(): void
+    {
+        $page = 'http://localhost/employee/calendar';
+
+        // Hari ini 30 Desember 2026.
+        foreach ([
+            ["$page", '2027-01', 'cal-from-next'],
+            ["$page?month=2027-03", '2027-01', 'cal-from-previous'],
+            ["$page?month=2027-01", '2027-01', null],
+            ["$page?month[]=1", '2026-12', null],
+            ['http://localhost/employee/dashboard', '2027-01', null],
+            ['http:///', '2027-01', null],
+            [null, '2027-01', null],
+        ] as [$from, $month, $expected]) {
+            $html = $this->withSession(['employee_id' => 1])
+                ->get("/employee/calendar?month=$month", array_filter(['referer' => $from]))
+                ->assertOk()->getContent();
+
+            preg_match('/cal-from-\w+/', $html, $class);
+            $this->assertSame($expected, $class[0] ?? null, "dari $from ke $month");
+        }
+    }
+
     public function test_saturdays_are_grey_whatever_the_schedule_says(): void
     {
         DB::table('holidays')->insert(['company_id' => 1, 'date' => '2027-01-16', 'name' => 'Libur Contoh']);
