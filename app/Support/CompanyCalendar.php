@@ -19,9 +19,9 @@ use Illuminate\Support\Facades\Schema;
  *
  * Batas privasi yang wajib dipertahankan:
  * - Cuti rekan tampil juga untuk tanggal yang belum tiba, supaya rapat dan pekerjaan bisa
- *   diatur. Karena itu yang dikirim hanya nama, departemen, dan rentang tanggalnya. Jenis
- *   (mis. sakit) dan alasannya tidak ikut, berbeda dengan Timeline yang baru mengabarkannya
- *   setelah harinya tiba.
+ *   diatur. Karena itu yang dikirim hanya nama, departemen, rentang tanggal, dan apakah itu
+ *   cuti, izin, atau sakit. Nama jenisnya (mis. Cuti Melahirkan) dan alasannya tidak ikut,
+ *   berbeda dengan Timeline yang baru menyebut nama jenisnya setelah harinya tiba.
  * - Tahun lahir tidak pernah ikut, sama seperti di Timeline.
  */
 class CompanyCalendar
@@ -34,6 +34,20 @@ class CompanyCalendar
         'wfh' => 'WFH saya',
         'colleague' => 'Cuti/izin rekan',
         'birthday' => 'Ulang tahun',
+    ];
+
+    /** Keterangan item `leave` menurut `category`-nya, dari LeaveDayCategory::kind(). */
+    public const LEAVE_LABELS = [
+        LeaveDayCategory::CUTI => 'Cuti saya',
+        LeaveDayCategory::IZIN => 'Izin saya',
+        LeaveDayCategory::SAKIT => 'Sakit saya',
+    ];
+
+    /** Judul kelompok cuti rekan di rincian menurut `category`-nya, sekaligus urutannya. */
+    public const COLLEAGUE_LABELS = [
+        LeaveDayCategory::CUTI => 'Cuti rekan',
+        LeaveDayCategory::IZIN => 'Izin rekan',
+        LeaveDayCategory::SAKIT => 'Sakit rekan',
     ];
 
     /** Bulan dari parameter `month` (Y-m). Yang kosong atau tidak masuk akal menjadi bulan ini. */
@@ -110,15 +124,22 @@ class CompanyCalendar
         foreach ($leaves as $leave) {
             $isWfh = AttendanceLateExcuse::isWfhLeave($leave);
             $isAway = LeaveDayCategory::isFullDayAway($leave);
+            $name = $leave->leaveType?->name ?: 'Izin';
+            $item = self::item($isWfh ? 'wfh' : 'leave', $name, 'Sudah disetujui', range: self::leaveRange($leave));
+
+            if (! $isWfh) {
+                $kind = LeaveDayCategory::kind($leave);
+                $item = [
+                    ...$item,
+                    'label' => self::LEAVE_LABELS[$kind],
+                    'category' => $kind,
+                    'theme' => self::leaveTheme($kind, $name),
+                ];
+            }
 
             foreach (self::datesWithin($leave->start_date, $leave->end_date, $start, $end) as $date) {
                 $key = $date->toDateString();
-                $items[$key][] = self::item(
-                    $isWfh ? 'wfh' : 'leave',
-                    $leave->leaveType?->name ?: 'Izin',
-                    'Sudah disetujui',
-                    range: self::leaveRange($leave),
-                );
+                $items[$key][] = $item;
 
                 if ($isAway) {
                     $awayDates[$key] = true;
@@ -174,6 +195,20 @@ class CompanyCalendar
             ->get();
     }
 
+    /**
+     * Gambar untuk cuti, izin, atau sakit sendiri (kunci di CalendarPictures). Payung pantai tidak
+     * pantas untuk cuti duka atau melahirkan; keduanya null dan memakai gambar umum yang tenang.
+     */
+    private static function leaveTheme(string $kind, string $name): ?string
+    {
+        return match (true) {
+            $kind === LeaveDayCategory::SAKIT => 'sick',
+            $kind === LeaveDayCategory::IZIN => 'permission',
+            (bool) preg_match('/duka|meninggal|kematian|wafat|melahirkan|bersalin|keguguran/i', $name) => null,
+            default => 'leave',
+        };
+    }
+
     /** @return Collection<int, LeaveRequest> */
     private static function ownLeaves(Employee $employee, Carbon $start, Carbon $end)
     {
@@ -194,6 +229,7 @@ class CompanyCalendar
      */
     private static function colleagueLeaves(Employee $employee, Carbon $start, Carbon $end): array
     {
+        $order = array_flip(array_keys(self::COLLEAGUE_LABELS));
         $leaves = LeaveRequest::query()
             // `reason` sengaja tidak diambil; lihat batas privasi di atas.
             ->select('id', 'employee_id', 'leave_type_id', 'start_date', 'end_date')
@@ -207,18 +243,21 @@ class CompanyCalendar
             ->with(['employee:id,full_name,department_id', 'employee.department:id,name', 'leaveType:id,name'])
             ->get()
             ->filter(fn (LeaveRequest $leave) => LeaveDayCategory::isFullDayAway($leave))
-            ->sortBy(fn (LeaveRequest $leave) => $leave->employee->full_name);
+            ->sortBy(fn (LeaveRequest $leave) => [$order[LeaveDayCategory::kind($leave)], $leave->employee->full_name]);
 
         $perDate = [];
 
         foreach ($leaves as $leave) {
             foreach (self::datesWithin($leave->start_date, $leave->end_date, $start, $end) as $date) {
-                $perDate[$date->toDateString()][$leave->employee_id] ??= self::item(
-                    'colleague',
-                    (string) $leave->employee->full_name,
-                    $leave->employee->department?->name,
-                    range: self::leaveRange($leave),
-                );
+                $perDate[$date->toDateString()][$leave->employee_id] ??= [
+                    ...self::item(
+                        'colleague',
+                        (string) $leave->employee->full_name,
+                        $leave->employee->department?->name,
+                        range: self::leaveRange($leave),
+                    ),
+                    'category' => LeaveDayCategory::kind($leave),
+                ];
             }
         }
 

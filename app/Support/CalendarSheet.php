@@ -29,19 +29,17 @@ class CalendarSheet
         $shift = $isOff ? null : self::hours($day['schedule']['time'] ?? null);
 
         if ($holiday = $items->firstWhere('type', 'holiday')) {
-            $theme = $holiday['theme'] ?? null;
-
             // Libur yang tidak dikenal, misalnya libur perusahaan, memakai gambar umum.
-            return isset(HolidayScenes::LAYERS[$theme ?? '']) ? [
-                'kind' => 'holiday',
-                'theme' => $theme,
+            return isset(CalendarPictures::LAYERS[$holiday['theme'] ?? '']) ? [
+                'kind' => 'picture',
+                'theme' => $holiday['theme'],
                 // Koper besar sudah berarti cuti bersama, jadi tidak perlu lencana koper lagi.
-                'is_collective_leave' => $holiday['is_collective_leave'] && $theme !== 'collective_leave',
+                'is_collective_leave' => $holiday['is_collective_leave'] && $holiday['theme'] !== 'collective_leave',
             ] : ['kind' => 'hills'];
         }
 
-        if (self::isAway($day)) {
-            return ['kind' => 'sea'];
+        if ($leave = $items->firstWhere('type', 'leave')) {
+            return $leave['theme'] ? ['kind' => 'picture', 'theme' => $leave['theme']] : ['kind' => 'sea'];
         }
 
         if ($event = $items->firstWhere('type', 'event')) {
@@ -59,14 +57,27 @@ class CalendarSheet
         };
     }
 
-    /** Status di tanggal itu: jenis cutinya, nama hari liburnya, "Anda libur", atau nama shift-nya. */
+    /** Penentu warna satu item di kisi: cuti, izin, dan sakit sendiri dibedakan; yang lain menurut jenisnya. */
+    public static function kind(array $item): string
+    {
+        return $item['type'] === 'leave' ? $item['category'] : $item['type'];
+    }
+
+    /** Kelompok satu item di rincian: seperti kind(), tetapi cuti, izin, dan sakit rekan juga dipisah. */
+    public static function group(array $item): string
+    {
+        return $item['type'] === 'colleague' ? 'colleague-'.$item['category'] : self::kind($item);
+    }
+
+    /** Status di tanggal itu: jenis cuti atau izinnya, nama hari liburnya, "Anda libur", atau nama shift-nya. */
     public static function status(array $day): ?string
     {
         $items = collect($day['items']);
         $holiday = $items->firstWhere('type', 'holiday');
+        $leave = $items->firstWhere('type', 'leave');
 
         return match (true) {
-            self::isAway($day) => $items->firstWhere('type', 'leave')['title'],
+            $leave !== null => $leave['title'],
             $holiday !== null && ! isset($day['schedule']['time']) => $holiday['title'],
             $day['schedule']['is_off'] ?? false => 'Anda libur',
             default => $day['schedule']['name'] ?? null,
@@ -74,11 +85,11 @@ class CalendarSheet
     }
 
     /**
-     * Pita per tanggal: jenisnya, dan apakah tersambung ke tanggal sebelum/sesudahnya. Pitanya
+     * Pita per tanggal: jenisnya (lihat kind()), dan apakah tersambung ke tanggal sebelum/sesudahnya. Pitanya
      * terputus di pergantian minggu karena barisnya berganti.
      *
      * @param  list<array<string, mixed>>  $days
-     * @return array<string, array{type: string, joins_previous: bool, joins_next: bool}>
+     * @return array<string, array{kind: string, joins_previous: bool, joins_next: bool}>
      */
     public static function bands(array $days): array
     {
@@ -98,19 +109,13 @@ class CalendarSheet
 
             $weekday = Carbon::parse($day['date'])->dayOfWeekIso;
             $bands[$day['date']] = [
-                'type' => $ranges[$index]['type'],
+                'kind' => self::kind($ranges[$index]),
                 'joins_previous' => $weekday > 1 && $same($ranges[$index], $ranges[$index - 1] ?? null),
                 'joins_next' => $weekday < 7 && $same($ranges[$index], $ranges[$index + 1] ?? null),
             ];
         }
 
         return $bands;
-    }
-
-    /** Cuti seharian penuh mengosongkan jadwalnya; izin datang terlambat tidak. */
-    private static function isAway(array $day): bool
-    {
-        return $day['schedule'] === null && collect($day['items'])->contains('type', 'leave');
     }
 
     /** "08:00 - 17:00" atau "Mulai 08:00" menjadi menit; tulisan lain menjadi null. */

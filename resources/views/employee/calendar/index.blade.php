@@ -7,16 +7,26 @@
     $styles = [
         'holiday' => ['color' => 'bg-red-600', 'icon' => 'flag'],
         'event' => ['color' => 'bg-blue-600', 'icon' => 'event', 'band' => 'bg-blue-600/15'],
-        'leave' => ['color' => 'bg-amber-600', 'icon' => 'event_available', 'band' => 'bg-amber-600/15'],
+        'cuti' => ['color' => 'bg-amber-600', 'icon' => 'beach_access', 'band' => 'bg-amber-600/15'],
+        'izin' => ['color' => 'bg-lime-700', 'icon' => 'task', 'band' => 'bg-lime-700/15'],
+        'sakit' => ['color' => 'bg-pink-600', 'icon' => 'sick', 'band' => 'bg-pink-600/15'],
         'wfh' => ['color' => 'bg-teal-600', 'icon' => 'home_work', 'band' => 'bg-teal-600/15'],
         'colleague' => ['color' => 'bg-slate-500', 'icon' => 'person_off'],
         'birthday' => ['color' => 'bg-purple-600', 'icon' => 'cake'],
     ];
+    // Ikon rekan sama dengan ikon milik sendiri, tetapi berlatar pucat supaya tidak tertukar.
+    $colleagueStyles = [
+        'cuti' => 'bg-amber-600/15 text-amber-700',
+        'izin' => 'bg-lime-700/15 text-lime-700',
+        'sakit' => 'bg-pink-600/15 text-pink-600',
+    ];
+    // Cuti, izin, dan sakit dibedakan; yang lain menurut jenisnya.
+    $kind = \App\Support\CalendarSheet::kind(...);
+    $legend = collect(\App\Support\CompanyCalendar::TYPES)
+        ->flatMap(fn ($label, $type) => $type === 'leave' ? \App\Support\CompanyCalendar::LEAVE_LABELS : [$type => $label]);
     $days = collect($calendar['days']);
-    // Yang dibuka pertama: hari ini, atau tanggal pertama yang ada isinya di bulan lain.
-    $selected = $isCurrentMonth
-        ? $calendar['today']
-        : ($days->first(fn ($day) => $day['items'] !== []) ?? $days->first())['date'];
+    // Bulan ini membuka hari ini; bulan lain membuka tanggal 1.
+    $selected = $isCurrentMonth ? $calendar['today'] : $days->first()['date'];
 @endphp
 
 <div class="space-y-4">
@@ -80,8 +90,8 @@
                 @endfor
                 @foreach($days as $day)
                     @php
-                        $types = collect($day['items'])->pluck('type')->unique();
-                        $isRed = $types->contains('holiday') || ($leadingBlanks + $loop->index) % 7 === 6;
+                        $kinds = collect($day['items'])->map($kind)->unique();
+                        $isRed = $kinds->contains('holiday') || ($leadingBlanks + $loop->index) % 7 === 6;
                         $band = $bands[$day['date']] ?? null;
                         $summary = collect($day['items'])->map(fn ($item) => $item['label'].': '.$item['title'])->join(', ');
                     @endphp
@@ -89,13 +99,13 @@
                             aria-label="{{ $day['date_label'] }}{{ $summary ? '. '.$summary : '' }}" style="--day: {{ $loop->index }}"
                             class="cal-day group">
                         @if($band)
-                            <span class="cal-band {{ $styles[$band['type']]['band'] }} {{ $band['joins_previous'] ? 'left-0' : 'left-1 rounded-l-[10px]' }} {{ $band['joins_next'] ? 'right-0' : 'right-1 rounded-r-[10px]' }}"></span>
+                            <span class="cal-band {{ $styles[$band['kind']]['band'] }} {{ $band['joins_previous'] ? 'left-0' : 'left-1 rounded-l-[10px]' }} {{ $band['joins_next'] ? 'right-0' : 'right-1 rounded-r-[10px]' }}"></span>
                         @endif
                         <span class="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-bold tabular-nums transition-colors
                             {{ $day['date'] === $calendar['today'] ? 'bg-indigo-600 text-white' : ($isRed ? 'text-red-600' : (($day['schedule']['is_off'] ?? false) ? 'text-gray-400' : 'text-gray-800')) }}">{{ (int) substr($day['date'], 8) }}</span>
                         <span class="cal-dots">
-                            @foreach($types as $type)
-                                <span class="h-1.5 w-1.5 rounded-full {{ $styles[$type]['color'] }}"></span>
+                            @foreach($kinds as $name)
+                                <span class="h-1.5 w-1.5 rounded-full {{ $styles[$name]['color'] }}"></span>
                             @endforeach
                         </span>
                     </button>
@@ -103,8 +113,8 @@
             </div>
 
             <div class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[11px] text-gray-500">
-                @foreach(\App\Support\CompanyCalendar::TYPES as $type => $label)
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full {{ $styles[$type]['color'] }}"></span>{{ $label }}</span>
+                @foreach($legend as $name => $label)
+                    <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full {{ $styles[$name]['color'] }}"></span>{{ $label }}</span>
                 @endforeach
             </div>
         </section>
@@ -119,16 +129,21 @@
                     @endif
                     {{-- Dikelompokkan per jenis: beberapa rekan yang cuti cukup satu judul. --}}
                     <div class="stagger mt-2.5 space-y-2.5">
-                        @foreach(collect($day['items'])->groupBy('type') as $type => $items)
+                        @foreach(collect($day['items'])->groupBy(\App\Support\CalendarSheet::group(...)) as $items)
+                            @php
+                                $first = $items[0];
+                                $category = $first['type'] === 'colleague' ? $first['category'] : null;
+                                $style = $styles[$category ?? $kind($first)];
+                            @endphp
                             <div class="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm">
-                                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white {{ $styles[$type]['color'] }}">
-                                    <span class="material-symbols-outlined text-[20px]">{{ $styles[$type]['icon'] }}</span>
+                                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl {{ $category ? $colleagueStyles[$category] : 'text-white '.$style['color'] }}">
+                                    <span class="material-symbols-outlined text-[20px]">{{ $style['icon'] }}</span>
                                 </span>
                                 <div class="min-w-0 flex-1 space-y-2.5">
                                     @foreach($items as $item)
                                         <div>
                                             @if($loop->first)
-                                                <div class="text-[11.5px] text-gray-500">{{ $item['label'] }}</div>
+                                                <div class="text-[11.5px] text-gray-500">{{ $category ? \App\Support\CompanyCalendar::COLLEAGUE_LABELS[$category] : $item['label'] }}</div>
                                             @endif
                                             <div class="text-[14px] font-bold text-gray-900 break-words">{{ $item['title'] }}</div>
                                             @if($item['detail'])

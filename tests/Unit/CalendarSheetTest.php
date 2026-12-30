@@ -27,6 +27,11 @@ class CalendarSheetTest extends TestCase
         ];
     }
 
+    private static function leave(string $name, string $category, ?string $theme): array
+    {
+        return self::item('leave', $name) + ['category' => $category, 'theme' => $theme];
+    }
+
     #[DataProvider('days')]
     public function test_the_picture_and_status_follow_the_day(?array $schedule, array $items, ?string $kind, ?string $status): void
     {
@@ -41,12 +46,14 @@ class CalendarSheetTest extends TestCase
         return [
             'hari kerja biasa' => [self::WORKDAY, [], 'hours', 'Pagi'],
             'libur mingguan' => [self::DAY_OFF, [], 'sea', 'Anda libur'],
-            'tanggal merah' => [self::DAY_OFF, [self::holiday('Idul Fitri'), self::item('birthday')], 'holiday', 'Idul Fitri'],
+            'tanggal merah' => [self::DAY_OFF, [self::holiday('Idul Fitri'), self::item('birthday')], 'picture', 'Idul Fitri'],
             'libur perusahaan' => [self::DAY_OFF, [self::holiday('Libur Perusahaan')], 'hills', 'Libur Perusahaan'],
-            'masuk di tanggal merah' => [self::WORKDAY, [self::holiday('Idul Fitri')], 'holiday', 'Pagi'],
-            'cuti sendiri' => [null, [self::item('leave', 'Cuti Tahunan')], 'sea', 'Cuti Tahunan'],
-            'izin datang terlambat' => [self::WORKDAY, [self::item('leave', 'Izin Terlambat')], 'hours', 'Pagi'],
-            'cuti rekan bukan cuti sendiri' => [self::WORKDAY, [self::item('colleague')], 'hours', 'Pagi'],
+            'masuk di tanggal merah' => [self::WORKDAY, [self::holiday('Idul Fitri')], 'picture', 'Pagi'],
+            'cuti sendiri' => [null, [self::leave('Cuti Tahunan', 'cuti', 'leave')], 'picture', 'Cuti Tahunan'],
+            'cuti duka' => [null, [self::leave('Cuti Duka', 'cuti', null)], 'sea', 'Cuti Duka'],
+            'izin datang terlambat' => [self::WORKDAY, [self::leave('Izin Datang Terlambat', 'izin', 'permission')], 'picture', 'Izin Datang Terlambat'],
+            'sakit saat ada acara' => [null, [self::item('event'), self::leave('Sakit', 'sakit', 'sick')], 'picture', 'Sakit'],
+            'cuti rekan bukan cuti sendiri' => [self::WORKDAY, [self::item('colleague') + ['category' => 'sakit']], 'hours', 'Pagi'],
             'wfh' => [self::WORKDAY, [self::item('wfh')], 'home', 'Pagi'],
             'ulang tahun' => [self::WORKDAY, [self::item('birthday')], 'cake', 'Pagi'],
             'acara mengalahkan ulang tahun' => [self::WORKDAY, [self::item('event'), self::item('birthday')], 'hours', 'Pagi'],
@@ -58,9 +65,9 @@ class CalendarSheetTest extends TestCase
     {
         $scene = fn (string $name) => CalendarSheet::scene(['schedule' => self::DAY_OFF, 'items' => [self::holiday($name)]]);
 
-        $this->assertSame(['kind' => 'holiday', 'theme' => 'eid_al_fitr', 'is_collective_leave' => false], $scene('Hari Raya Idul Fitri 1448 Hijriah'));
-        $this->assertSame(['kind' => 'holiday', 'theme' => 'eid_al_fitr', 'is_collective_leave' => true], $scene('Cuti Bersama Idul Fitri 1448 Hijriah'));
-        $this->assertSame(['kind' => 'holiday', 'theme' => 'collective_leave', 'is_collective_leave' => false], $scene('Cuti Bersama'));
+        $this->assertSame(['kind' => 'picture', 'theme' => 'eid_al_fitr', 'is_collective_leave' => false], $scene('Hari Raya Idul Fitri 1448 Hijriah'));
+        $this->assertSame(['kind' => 'picture', 'theme' => 'eid_al_fitr', 'is_collective_leave' => true], $scene('Cuti Bersama Idul Fitri 1448 Hijriah'));
+        $this->assertSame(['kind' => 'picture', 'theme' => 'collective_leave', 'is_collective_leave' => false], $scene('Cuti Bersama'));
     }
 
     public function test_the_clock_shows_the_shift_and_the_event(): void
@@ -91,7 +98,7 @@ class CalendarSheetTest extends TestCase
         // 15 Januari 2027 hari Jumat; pitanya putus di pergantian minggu, 17 ke 18.
         $days = array_map(fn (int $date) => [
             'date' => "2027-01-$date",
-            'items' => $date <= 18 ? [self::item('leave', 'Cuti', range: '15 - 18 Januari 2027')] : [],
+            'items' => $date <= 18 ? [self::item('leave', 'Cuti', range: '15 - 18 Januari 2027') + ['category' => 'cuti']] : [],
         ], range(15, 19));
         $days[4]['items'] = [self::item('event', 'Rapat'), self::item('colleague', 'Siti', range: '19 - 20 Januari 2027')];
 

@@ -290,7 +290,62 @@ class CompanyCalendarTest extends TestCase
         $this->assertStringNotContainsString('alasan rahasia', json_encode($days));
     }
 
-    public function test_approved_leave_of_colleagues_is_shown_without_its_type_or_reason(): void
+    public function test_own_leave_permission_and_sick_days_are_told_apart(): void
+    {
+        DB::table('leave_types')->insert([['id' => 4, 'name' => 'Sakit'], ['id' => 5, 'name' => 'Cuti Melahirkan']]);
+        $this->leave(1, 1, '2027-01-05', '2027-01-05');
+        $this->leave(1, 3, '2027-01-06', '2027-01-06');
+        $this->leave(1, 4, '2027-01-07', '2027-01-07');
+        $this->leave(1, 5, '2027-01-08', '2027-01-08');
+
+        $days = $this->days('2027-01');
+        $kind = fn (string $date) => collect($days[$date]['items'][0])->only('label', 'category', 'theme')->all();
+
+        $this->assertSame(['label' => 'Cuti saya', 'category' => 'cuti', 'theme' => 'leave'], $kind('2027-01-05'));
+        $this->assertSame(['label' => 'Izin saya', 'category' => 'izin', 'theme' => 'permission'], $kind('2027-01-06'));
+        $this->assertSame(['label' => 'Sakit saya', 'category' => 'sakit', 'theme' => 'sick'], $kind('2027-01-07'));
+        $this->assertSame(['label' => 'Cuti saya', 'category' => 'cuti', 'theme' => null], $kind('2027-01-08'));
+
+        // Ikon di rincian, dan warnanya di kisi, rincian, serta keterangan.
+        $this->withSession(['employee_id' => 1])->get('/employee/calendar?month=2027-01')
+            ->assertOk()
+            ->assertSeeInOrder(['beach_access', 'task', 'sick'])
+            ->assertSee(['bg-amber-600', 'bg-lime-700', 'bg-pink-600', 'Cuti saya', 'Izin saya', 'Sakit saya']);
+    }
+
+    public function test_the_portal_opens_today_and_the_first_date_of_other_months(): void
+    {
+        $this->event(['start_date' => '2027-02-10', 'end_date' => '2027-02-10']);
+        Carbon::setTestNow('2027-01-12 09:00:00');
+
+        foreach (['2027-01' => '2027-01-12', '2027-02' => '2027-02-01'] as $month => $date) {
+            $html = $this->withSession(['employee_id' => 1])->get("/employee/calendar?month=$month")->assertOk()->getContent();
+
+            preg_match_all('/data-calendar-day="([^"]+)" aria-pressed="true"/', $html, $pressed);
+            $this->assertSame([$date], $pressed[1]);
+        }
+    }
+
+    public function test_leave_permission_and_sick_days_of_colleagues_are_told_apart(): void
+    {
+        DB::table('leave_types')->insert([['id' => 4, 'name' => 'Sakit'], ['id' => 5, 'name' => 'Izin Keluarga'], ['id' => 6, 'name' => 'Cuti Melahirkan']]);
+        foreach ([[2, 'Andi', 4], [3, 'Budiman', 5], [4, 'Citra', 1], [5, 'Dewi', 6]] as [$id, $name, $type]) {
+            $this->employee($id, $name);
+            $this->leave($id, $type, '2027-01-12', '2027-01-12');
+        }
+
+        $this->assertSame(
+            ['Citra' => 'cuti', 'Dewi' => 'cuti', 'Budiman' => 'izin', 'Andi' => 'sakit'],
+            array_column($this->days('2027-01')['2027-01-12']['items'], 'category', 'title'),
+        );
+
+        $this->withSession(['employee_id' => 1])->get('/employee/calendar?month=2027-01')
+            ->assertOk()
+            ->assertSeeInOrder(['beach_access', 'Cuti rekan', 'Citra', 'Dewi', 'task', 'Izin rekan', 'Budiman', 'sick', 'Sakit rekan', 'Andi'])
+            ->assertDontSee(['Cuti Melahirkan', 'Izin Keluarga', 'alasan rahasia']);
+    }
+
+    public function test_approved_leave_of_colleagues_is_shown_without_its_exact_type_or_reason(): void
     {
         DB::table('leave_types')->insert(['id' => 4, 'name' => 'Sakit']);
         $this->employee(2, 'Siti');
@@ -302,10 +357,10 @@ class CompanyCalendarTest extends TestCase
         $days = $this->days('2027-01');
 
         $this->assertSame(['colleague: Siti'], $this->titles($days['2027-01-12']));
-        $this->assertSame(['colleague: Andi', 'colleague: Siti'], $this->titles($days['2027-01-13']), 'urut nama, satu kali per orang');
+        $this->assertSame(['colleague: Siti', 'colleague: Andi'], $this->titles($days['2027-01-13']), 'cuti dulu, lalu sakit, satu kali per orang');
         $this->assertSame([
             'type' => 'colleague', 'label' => 'Cuti/izin rekan', 'title' => 'Siti', 'detail' => 'RnD',
-            'range' => '12 - 13 Januari 2027', 'location' => null, 'description' => null,
+            'range' => '12 - 13 Januari 2027', 'location' => null, 'description' => null, 'category' => 'cuti',
         ], $days['2027-01-12']['items'][0]);
         $this->assertNotNull($days['2027-01-13']['schedule'], 'jadwal sendiri tidak ikut hilang');
 

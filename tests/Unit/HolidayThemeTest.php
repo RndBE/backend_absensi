@@ -3,7 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\OfficialNationalHolidayProvider;
-use App\Support\HolidayScenes;
+use App\Support\CalendarPictures;
 use App\Support\HolidayTheme;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -62,7 +62,7 @@ class HolidayThemeTest extends TestCase
 
         foreach ([2025, 2026, 2027] as $year) {
             foreach ([...array_values($official->forYear($year)), ...array_values($official->collectiveLeaveForYear($year))] as $name) {
-                $this->assertArrayHasKey(HolidayTheme::of($name) ?? '', HolidayScenes::LAYERS, $name);
+                $this->assertArrayHasKey(HolidayTheme::of($name) ?? '', CalendarPictures::LAYERS, $name);
                 $this->assertNotSame('collective_leave', HolidayTheme::of($name), "$name mengikuti hari rayanya");
             }
         }

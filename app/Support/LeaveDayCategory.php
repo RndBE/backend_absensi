@@ -29,6 +29,9 @@ class LeaveDayCategory
     public const WFH = 'wfh';
     public const IZIN_PARSIAL = 'izin_parsial';
 
+    /** Hanya dari kind(); for() tidak pernah mengembalikannya. */
+    public const IZIN = 'izin';
+
     /**
      * Kategori sebuah pengajuan, atau null kalau tidak ada pengajuan.
      *
@@ -55,6 +58,23 @@ class LeaveDayCategory
         }
 
         return self::CUTI;
+    }
+
+    /**
+     * Cuti, izin, atau sakit, untuk memilih ikon dan gambar. Izin parsial dan izin sehari penuh
+     * sama-sama "izin" di sini, jadi jangan dipakai untuk menghitung hari kerja — itu tugas for().
+     */
+    public static function kind(LeaveRequest $leave): string
+    {
+        $name = Str::lower((string) $leave->leaveType?->name);
+
+        return match (true) {
+            AttendanceLateExcuse::isPartialDayLeave($leave) => self::IZIN,
+            self::isSick($leave) => self::SAKIT,
+            // Jenis yang sudah dihapus ditampilkan sebagai "Izin".
+            $name === '', Str::contains($name, ['izin', 'ijin']) && ! Str::contains($name, 'cuti') => self::IZIN,
+            default => self::CUTI,
+        };
     }
 
     public static function isSick(?LeaveRequest $leave): bool

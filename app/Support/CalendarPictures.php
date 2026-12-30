@@ -3,13 +3,13 @@
 namespace App\Support;
 
 /**
- * Gambar tiap hari libur di Kalender portal, menurut HolidayTheme. Tiap lapisan berisi gerak, jeda
+ * Gambar hari libur, cuti, izin, dan sakit di Kalender portal. Tiap lapisan berisi gerak, jeda
  * (detik), warna, path SVG di bidang 120 x 120, titik acuan geraknya, dan tebal garis (null = diisi
  * warna). Lapisan yang ditulis dulu berada di belakang.
  *
- * Isinya sama dengan lib/widget/holiday_scenes.dart di app mobile; ubah keduanya bersamaan.
+ * Isinya sama dengan lib/widget/calendar_pictures.dart di app mobile; ubah keduanya bersamaan.
  */
-class HolidayScenes
+class CalendarPictures
 {
     public const LAYERS = [
         // Tahun Baru Masehi: kembang api di atas kota.
@@ -201,6 +201,45 @@ class HolidayScenes
             ['drop', 0.25, '#9A3412', 'M41 52H46V94H41ZM74 52H79V94H74Z', [60, 60], null],
             ['drop', 0.25, '#1B2838', 'M39.5 97A3.5 3.5 0 1 1 46.5 97A3.5 3.5 0 1 1 39.5 97ZM73.5 97A3.5 3.5 0 1 1 80.5 97A3.5 3.5 0 1 1 73.5 97Z', [60, 60], null],
             ['pop', 0.7, '#FDE68A', 'M60 64.5L62.2 69.9L68.1 70.4L63.6 74.2L65 79.9L60 76.8L55 79.9L56.4 74.2L51.9 70.4L57.8 69.9Z', [60, 73], null],
+        ],
+        // Cuti: payung pantai terbuka di tepi laut.
+        'leave' => [
+            ['still', 0, '#CDEBF7', 'M0 0H120V120H0Z', [60, 60], null],
+            ['rise', 0, '#FBBF24', 'M81 32A9 9 0 1 1 99 32A9 9 0 1 1 81 32Z', [60, 60], null],
+            ['still', 0, '#2D9CDB', 'M0 76H120V120H0Z', [60, 60], null],
+            ['show', 0.3, '#8CC8E8', 'M19.2 81H36.8A1.2 1.2 0 0 1 38 82.2V82.2A1.2 1.2 0 0 1 36.8 83.4H19.2A1.2 1.2 0 0 1 18 82.2V82.2A1.2 1.2 0 0 1 19.2 81ZM85.2 84H104.8A1.2 1.2 0 0 1 106 85.2V85.2A1.2 1.2 0 0 1 104.8 86.4H85.2A1.2 1.2 0 0 1 84 85.2V85.2A1.2 1.2 0 0 1 85.2 84Z', [60, 60], null],
+            ['rise', 0.05, '#EBCF94', 'M-10 118A66 28 0 1 1 122 118A66 28 0 1 1 -10 118Z', [60, 60], null],
+            ['rise', 0.1, '#78552F', 'M52 28L70.2 100.8', [60, 60], 3.2],
+            ['unfurl', 0.4, '#DC2626', 'M51.8 27Q19.1 39.3 26.5 66.3Q32.6 57.6 42.1 62.4Q34.9 35.3 51.8 27ZM51.8 27Q46.8 32.4 53.7 59.5Q57.8 51.3 65.3 56.6Q58.7 29.4 51.8 27ZM51.8 27Q70.6 26.4 77 53.7Q83.1 45 92.5 49.8Q86.4 22.5 51.8 27Z', [56, 44], null],
+            ['unfurl', 0.4, '#FFFFFF', 'M51.8 27Q34.9 35.3 42.1 62.4Q46.2 54.2 53.7 59.5Q46.8 32.4 51.8 27ZM51.8 27Q58.7 29.4 65.3 56.6Q69.5 48.4 77 53.7Q70.6 26.4 51.8 27Z', [56, 44], null],
+            ['drop', 0.85, '#F59E0B', 'M80 97A8 8 0 1 1 96 97A8 8 0 1 1 80 97Z', [60, 60], null],
+            ['drop', 0.85, '#FFFFFF', 'M88 89Q82 97 88 105Q94 97 88 89Z', [60, 60], null],
+        ],
+        // Izin: surat izin yang disetujui.
+        'permission' => [
+            ['still', 0, '#E9F2D9', 'M0 0H120V120H0Z', [60, 60], null],
+            ['drop', 0.05, '#C3D6A2', 'M43 26H81A5 5 0 0 1 86 31V85A5 5 0 0 1 81 90H43A5 5 0 0 1 38 85V31A5 5 0 0 1 43 26Z', [60, 60], null],
+            ['drop', 0.05, '#FFFFFF', 'M39 22H77A5 5 0 0 1 82 27V81A5 5 0 0 1 77 86H39A5 5 0 0 1 34 81V27A5 5 0 0 1 39 22Z', [60, 60], null],
+            ['show', 0.4, '#4D7C0F', 'M44.2 31H59.8A2.2 2.2 0 0 1 62 33.2V33.3A2.2 2.2 0 0 1 59.8 35.5H44.2A2.2 2.2 0 0 1 42 33.3V33.2A2.2 2.2 0 0 1 44.2 31Z', [60, 60], null],
+            ['show', 0.55, '#CBD5E1', 'M43.7 42H72.3A1.7 1.7 0 0 1 74 43.7V43.7A1.7 1.7 0 0 1 72.3 45.4H43.7A1.7 1.7 0 0 1 42 43.7V43.7A1.7 1.7 0 0 1 43.7 42ZM43.7 50H72.3A1.7 1.7 0 0 1 74 51.7V51.7A1.7 1.7 0 0 1 72.3 53.4H43.7A1.7 1.7 0 0 1 42 51.7V51.7A1.7 1.7 0 0 1 43.7 50ZM43.7 58H64.3A1.7 1.7 0 0 1 66 59.7V59.7A1.7 1.7 0 0 1 64.3 61.4H43.7A1.7 1.7 0 0 1 42 59.7V59.7A1.7 1.7 0 0 1 43.7 58Z', [60, 60], null],
+            ['pop', 0.8, '#FFFFFF', 'M61.5 82A18.5 18.5 0 1 1 98.5 82A18.5 18.5 0 1 1 61.5 82Z', [80, 82], null],
+            ['pop', 0.8, '#65A30D', 'M64.5 82A15.5 15.5 0 1 1 95.5 82A15.5 15.5 0 1 1 64.5 82Z', [80, 82], null],
+            ['pop', 0.95, '#FFFFFF', 'M73 82.5L78.5 88L88 77', [80, 82], 4],
+        ],
+        // Sakit: termometer dan obat.
+        'sick' => [
+            ['still', 0, '#FBE1EC', 'M0 0H120V120H0Z', [60, 60], null],
+            ['drop', 0.05, '#E9A9C4', 'M43 84L75 34', [60, 60], 19],
+            ['drop', 0.05, '#FFFFFF', 'M43 84L75 34', [60, 60], 14],
+            ['drop', 0.05, '#DC2626', 'M31.5 85.5A10.5 10.5 0 1 1 52.5 85.5A10.5 10.5 0 1 1 31.5 85.5Z', [60, 60], null],
+            ['drop', 0.05, '#F9A8B8', 'M35.9 82A2.6 2.6 0 1 1 41.1 82A2.6 2.6 0 1 1 35.9 82Z', [60, 60], null],
+            ['show', 0.5, '#DC2626', 'M43 84L62 54.3', [60, 60], 5],
+            ['show', 0.6, '#94A3B8', 'M67.5 58.5L63.5 56M71.8 51.8L67.8 49.3M76 45L72 42.5', [60, 60], 1.8],
+            ['pop', 0.75, '#DB2777', 'M75 91L92 74', [84, 82], 15],
+            ['pop', 0.75, '#FFFFFF', 'M86 80L92 74', [84, 82], 15.8],
+            ['pop', 0.75, '#F472B6', 'M74 85.5L78 81.5', [84, 82], 2.6],
+            ['pop', 0.95, '#FFFFFF', 'M84 50A8 8 0 1 1 100 50A8 8 0 1 1 84 50Z', [92, 50], null],
+            ['pop', 0.95, '#E9A9C4', 'M88 54L96 46', [92, 50], 1.8],
         ],
     ];
 }

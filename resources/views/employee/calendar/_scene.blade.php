@@ -8,7 +8,7 @@
     $length = fn (array $span) => $span['end'] === null ? 0.5 : min((($span['end'] - $span['start']) + 1440) % 1440, 720);
 @endphp
 <div class="cal-scene relative shrink-0" aria-hidden="true">
-<svg class="{{ in_array($kind, ['sea', 'hills', 'home', 'holiday'], true) ? 'cal-round' : 'overflow-visible' }} block h-[116px] w-[116px]" viewBox="0 0 120 120" fill="none">
+<svg class="{{ in_array($kind, ['sea', 'hills', 'home', 'picture'], true) ? 'cal-round' : 'overflow-visible' }} block h-[116px] w-[116px]" viewBox="0 0 120 120" fill="none">
     @if($kind === null)
         <circle cx="60" cy="60" r="52" fill="#1B2838" fill-opacity=".05"/>
     @elseif($kind === 'hours')
@@ -78,8 +78,8 @@
             <rect class="cal-confetti" style="--x: {{ round(60 + cos($angle) * $distance, 1) }}px; --y: {{ round(52 + sin($angle) * $distance * 0.8, 1) }}px; --turn: {{ round($index * 51.6 + 137.5) }}deg"
                   x="-2.8" y="-1.6" width="5.6" height="3.2" rx="1" fill="{{ $color }}"/>
         @endforeach
-    @elseif($kind === 'holiday')
-        @foreach(\App\Support\HolidayScenes::LAYERS[$scene['theme']] as [$motion, $delay, $color, $path, [$x, $y], $stroke])
+    @elseif($kind === 'picture')
+        @foreach(\App\Support\CalendarPictures::LAYERS[$scene['theme']] as [$motion, $delay, $color, $path, [$x, $y], $stroke])
             <path class="cal-m-{{ $motion }}" style="--delay: {{ $delay }}s; transform-origin: {{ $x }}px {{ $y }}px" d="{{ $path }}"
                   @if($stroke) stroke="{{ $color }}" stroke-width="{{ $stroke }}" stroke-linecap="round" stroke-linejoin="round" @else fill="{{ $color }}" @endif/>
         @endforeach

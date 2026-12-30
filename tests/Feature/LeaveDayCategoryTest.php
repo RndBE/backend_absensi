@@ -48,6 +48,26 @@ class LeaveDayCategoryTest extends TestCase
         $this->assertSame($expectedFullDayAway, LeaveDayCategory::isFullDayAway($leave));
     }
 
+    #[DataProvider('kindProvider')]
+    public function test_it_tells_leave_permission_and_sick_apart_for_icons(string $leaveTypeName, string $expected): void
+    {
+        $this->assertSame($expected, LeaveDayCategory::kind($this->makeLeave($leaveTypeName, '2026-06-04', '2026-06-04')));
+    }
+
+    public static function kindProvider(): array
+    {
+        return [
+            ['Cuti Tahunan', LeaveDayCategory::CUTI],
+            ['Cuti Melahirkan', LeaveDayCategory::CUTI],
+            ['Cuti Sakit', LeaveDayCategory::SAKIT],
+            ['Sakit', LeaveDayCategory::SAKIT],
+            ['Izin Sakit', LeaveDayCategory::SAKIT],
+            ['Izin Menikah', LeaveDayCategory::IZIN],
+            ['Izin Datang Terlambat', LeaveDayCategory::IZIN],
+            ['Izin Pulang Cepat', LeaveDayCategory::IZIN],
+        ];
+    }
+
     public function test_it_returns_null_category_without_leave(): void
     {
         $this->assertNull(LeaveDayCategory::for(null));
