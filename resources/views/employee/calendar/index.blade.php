@@ -9,7 +9,7 @@
         'event' => ['color' => 'bg-blue-600', 'icon' => 'event', 'band' => 'bg-blue-600/15'],
         'cuti' => ['color' => 'bg-amber-600', 'icon' => 'beach_access', 'band' => 'bg-amber-600/15'],
         'izin' => ['color' => 'bg-lime-700', 'icon' => 'task', 'band' => 'bg-lime-700/15'],
-        'sakit' => ['color' => 'bg-pink-600', 'icon' => 'sick', 'band' => 'bg-pink-600/15'],
+        'sakit' => ['color' => 'bg-sky-500', 'icon' => 'sick', 'band' => 'bg-sky-500/15'],
         'wfh' => ['color' => 'bg-teal-600', 'icon' => 'home_work', 'band' => 'bg-teal-600/15'],
         'colleague' => ['color' => 'bg-slate-500', 'icon' => 'person_off'],
         'birthday' => ['color' => 'bg-purple-600', 'icon' => 'cake'],
@@ -18,7 +18,7 @@
     $colleagueStyles = [
         'cuti' => 'bg-amber-600/15 text-amber-700',
         'izin' => 'bg-lime-700/15 text-lime-700',
-        'sakit' => 'bg-pink-600/15 text-pink-600',
+        'sakit' => 'bg-sky-500/15 text-sky-600',
     ];
     // Cuti, izin, dan sakit dibedakan; yang lain menurut jenisnya.
     $kind = \App\Support\CalendarSheet::kind(...);
@@ -91,7 +91,10 @@
                 @foreach($days as $day)
                     @php
                         $kinds = collect($day['items'])->map($kind)->unique();
-                        $isRed = $kinds->contains('holiday') || ($leadingBlanks + $loop->index) % 7 === 6;
+                        $weekday = ($leadingBlanks + $loop->index) % 7;
+                        $isRed = $kinds->contains('holiday') || $weekday === 6;
+                        // Sabtu selalu abu-abu, juga untuk yang jadwalnya masuk atau belum diatur.
+                        $isGrey = $weekday === 5 || ($day['schedule']['is_off'] ?? false);
                         $band = $bands[$day['date']] ?? null;
                         $summary = collect($day['items'])->map(fn ($item) => $item['label'].': '.$item['title'])->join(', ');
                     @endphp
@@ -102,7 +105,7 @@
                             <span class="cal-band {{ $styles[$band['kind']]['band'] }} {{ $band['joins_previous'] ? 'left-0' : 'left-1 rounded-l-[10px]' }} {{ $band['joins_next'] ? 'right-0' : 'right-1 rounded-r-[10px]' }}"></span>
                         @endif
                         <span class="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-bold tabular-nums transition-colors
-                            {{ $day['date'] === $calendar['today'] ? 'bg-indigo-600 text-white' : ($isRed ? 'text-red-600' : (($day['schedule']['is_off'] ?? false) ? 'text-gray-400' : 'text-gray-800')) }}">{{ (int) substr($day['date'], 8) }}</span>
+                            {{ $day['date'] === $calendar['today'] ? 'bg-indigo-600 text-white' : ($isRed ? 'text-red-600' : ($isGrey ? 'text-gray-400' : 'text-gray-800')) }}">{{ (int) substr($day['date'], 8) }}</span>
                         <span class="cal-dots">
                             @foreach($kinds as $name)
                                 <span class="h-1.5 w-1.5 rounded-full {{ $styles[$name]['color'] }}"></span>

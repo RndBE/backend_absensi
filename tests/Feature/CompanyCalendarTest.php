@@ -310,7 +310,7 @@ class CompanyCalendarTest extends TestCase
         $this->withSession(['employee_id' => 1])->get('/employee/calendar?month=2027-01')
             ->assertOk()
             ->assertSeeInOrder(['beach_access', 'task', 'sick'])
-            ->assertSee(['bg-amber-600', 'bg-lime-700', 'bg-pink-600', 'Cuti saya', 'Izin saya', 'Sakit saya']);
+            ->assertSee(['bg-amber-600', 'bg-lime-700', 'bg-sky-500', 'Cuti saya', 'Izin saya', 'Sakit saya']);
     }
 
     public function test_the_portal_opens_today_and_the_first_date_of_other_months(): void
@@ -324,6 +324,22 @@ class CompanyCalendarTest extends TestCase
             preg_match_all('/data-calendar-day="([^"]+)" aria-pressed="true"/', $html, $pressed);
             $this->assertSame([$date], $pressed[1]);
         }
+    }
+
+    public function test_saturdays_are_grey_whatever_the_schedule_says(): void
+    {
+        DB::table('holidays')->insert(['company_id' => 1, 'date' => '2027-01-16', 'name' => 'Libur Contoh']);
+        // Tanpa pola kerja, Sabtu tidak ditandai libur.
+        DB::table('schedule_template_days')->delete();
+
+        $html = $this->withSession(['employee_id' => 1])->get('/employee/calendar?month=2027-01')->assertOk()->getContent();
+        preg_match_all('/data-calendar-day="2027-01-(\d+)".*?(text-(?:gray|red)-\d+)">\d+<\/span>/s', $html, $dates);
+        $colours = array_combine($dates[1], $dates[2]);
+
+        $this->assertSame('text-gray-800', $colours['08'], 'Jumat');
+        $this->assertSame('text-gray-400', $colours['09'], 'Sabtu');
+        $this->assertSame('text-red-600', $colours['10'], 'Minggu');
+        $this->assertSame('text-red-600', $colours['16'], 'Sabtu yang libur');
     }
 
     public function test_leave_permission_and_sick_days_of_colleagues_are_told_apart(): void
