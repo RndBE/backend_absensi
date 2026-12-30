@@ -15,7 +15,7 @@
                 </h3>
                 <p class="mt-1.5 text-[11px] text-gray-500">Tampil di Kalender seluruh karyawan, di app dan portal. Karyawan tidak menerima notifikasi.</p>
             </div>
-            <form action="{{ route('admin.company.events.store') }}" method="POST" class="p-5 space-y-4">
+            <form action="{{ route('admin.company.events.store') }}" method="POST" class="p-5 flex flex-col gap-4">
                 @csrf
                 @include('admin.company-events._fields', ['event' => null])
                 <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px] font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition cursor-pointer">
@@ -108,7 +108,7 @@
                                 </div>
                                 <form action="{{ route('admin.company.events.update', $event) }}" method="POST" class="flex flex-col min-h-0 flex-1">
                                     @csrf @method('PUT')
-                                    <div class="min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
+                                    <div class="min-h-0 flex-1 overflow-y-auto p-5 flex flex-col gap-4">
                                         @if((string) old('event_id') === (string) $event->id && $errors->any())
                                             <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700">
                                                 @foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach
