@@ -10,6 +10,7 @@ use App\Models\TaxCertificate;
 use App\Models\PayrollRunDetail;
 use App\Services\Pph21Calculator;
 use App\Services\BpjsCalculator;
+use App\Support\PayrollBpjs;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
@@ -173,7 +174,8 @@ class TaxController extends Controller
                   ->whereIn('status', ['finalized', 'published', 'locked']);
             })
             ->with('payrollRun')
-            ->get();
+            ->get()
+            ->sortBy('payrollRun.period');
 
         if ($details->isEmpty()) {
             return back()->with('error', 'Tidak ada data payroll finalized untuk tahun ' . $year);
@@ -186,7 +188,7 @@ class TaxController extends Controller
 
         foreach ($details as $detail) {
             $period = $detail->payrollRun->period;
-            $comps = is_array($detail->components) ? $detail->components : json_decode($detail->components, true);
+            $comps = is_array($detail->components) ? $detail->components : (json_decode((string) $detail->components, true) ?? []);
 
             $tax = 0;
             $bpjs = 0;
@@ -204,22 +206,23 @@ class TaxController extends Controller
                 }
                 if ($this->isPph21Refund($comp)) {
                     $tax -= $amount;
-                    $taxRefund += $amount;
+                    $taxRefund += ! empty($comp['is_taxable']) ? $amount : 0;
                     $taxComponents[] = [
                         'name' => $comp['name'] ?? 'Pengembalian PPh 21',
                         'amount' => -$amount,
                     ];
                 }
-                if ($this->isEmployeeBpjsDeduction($comp)) {
+                if (PayrollBpjs::isEmployeePensionComponent($comp)) {
                     $bpjs += $amount;
                     $bpjsComponents[] = [
-                        'name' => $comp['name'] ?? 'BPJS Karyawan',
+                        'name' => $comp['name'],
                         'amount' => $amount,
                     ];
                 }
             }
 
-            $gross = (float) $detail->total_earning - $taxRefund;
+            // Dasar yang sama dengan PPh 21 Desember: bruto pajak, bukan total penerimaan tunai.
+            $gross = Pph21Calculator::taxableBrutoFromComponents((float) $detail->basic_salary, $comps) - $taxRefund;
             $grossAnnual += $gross;
             $taxAnnual += $tax;
             $bpjsAnnual += $bpjs;
@@ -233,12 +236,17 @@ class TaxController extends Controller
             ];
         }
 
+        // Karyawan yang sudah keluar tidak punya payroll aktif; pakai yang terakhir.
+        $payroll = $employee->activePayroll ?: $employee->payroll()->latest('effective_date')->first();
+        $ptkpStatus = $payroll?->ptkp_status ?: $employee->ptkp ?: 'TK/0';
+        $annual = (new Pph21Calculator($year.'-12-01'))->calculateAnnual($grossAnnual, $bpjsAnnual, $ptkpStatus);
+
         $certNumber = '1.1-' . str_pad($empId, 6, '0', STR_PAD_LEFT) . '-' . $year;
         $certificateDetails = [
             'employee' => [
                 'nik' => $employee->nik,
-                'npwp' => $employee->activePayroll?->npwp ?: $employee->npwp_16 ?: $employee->npwp_15,
-                'ptkp' => $employee->activePayroll?->ptkp_status ?: $employee->ptkp,
+                'npwp' => $payroll?->npwp ?: $employee->npwp_16 ?: $employee->npwp_15,
+                'ptkp' => $ptkpStatus,
                 'position' => $employee->position,
                 'join_date' => optional($employee->join_date)->format('Y-m-d'),
                 'resign_date' => optional($employee->resign_date)->format('Y-m-d'),
@@ -249,6 +257,7 @@ class TaxController extends Controller
                 'period_start' => array_key_first($monthlyDetails),
                 'period_end' => array_key_last($monthlyDetails),
             ],
+            'calculation' => array_map(fn ($value) => round($value), $annual),
             'months' => $monthlyDetails,
         ];
 
@@ -259,7 +268,7 @@ class TaxController extends Controller
                 'gross_annual' => $grossAnnual,
                 'tax_annual' => $taxAnnual,
                 'bpjs_annual' => $bpjsAnnual,
-                'nett_annual' => $grossAnnual - $taxAnnual - $bpjsAnnual,
+                'nett_annual' => $annual['netto'],
                 'monthly_details' => $certificateDetails,
                 'status' => 'draft',
             ]
@@ -353,7 +362,7 @@ class TaxController extends Controller
             foreach ($prevDetails as $prevDetail) {
                 $brutoJanToNov += (float) $prevDetail->total_earning;
                 $prevComps = is_array($prevDetail->components) ? $prevDetail->components : json_decode($prevDetail->components, true) ?? [];
-                $pensionAnnual += \App\Support\PayrollBpjs::employeePensionFromComponents($prevComps);
+                $pensionAnnual += PayrollBpjs::employeePensionFromComponents($prevComps);
                 foreach ($prevComps as $prevComp) {
                     if (stripos($prevComp['name'] ?? '', 'PPh') !== false && ($prevComp['type'] ?? '') === 'deduction') {
                         $taxJanToNov += (float) ($prevComp['amount'] ?? 0);
@@ -467,20 +476,5 @@ class TaxController extends Controller
         return ($component['type'] ?? null) === 'earning'
             && str_contains($name, 'pengembalian')
             && str_contains($name, 'pph 21');
-    }
-
-    private function isEmployeeBpjsDeduction(array $component): bool
-    {
-        if (($component['type'] ?? null) !== 'deduction') {
-            return false;
-        }
-
-        $name = strtolower($component['name'] ?? '');
-        if (str_contains($name, 'perusahaan')) {
-            return false;
-        }
-
-        return str_contains($name, 'bpjs')
-            || preg_match('/\b(jht|jkk|jkm|jp)\b/i', $name) === 1;
     }
 }

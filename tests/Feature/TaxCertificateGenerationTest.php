@@ -71,6 +71,17 @@ class TaxCertificateGenerationTest extends TestCase
             $table->timestamps();
         });
 
+        // Kosong: kalkulator memakai tarif, PTKP, dan biaya jabatan bawaan.
+        Schema::dropIfExists('tax_settings');
+        Schema::create('tax_settings', function (Blueprint $table) {
+            $table->id();
+            $table->string('key');
+            $table->json('value')->nullable();
+            $table->date('effective_date')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
         Schema::create('tax_certificates', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('employee_id');
@@ -148,7 +159,7 @@ class TaxCertificateGenerationTest extends TestCase
         $this->assertSame(['2026-01', '2026-05'], array_keys(json_decode($certificate->monthly_details, true)['months']));
     }
 
-    public function test_generate_bukti_potong_sums_split_employee_bpjs_components(): void
+    public function test_generate_bukti_potong_uses_the_taxable_gross_and_jht_jp_of_the_payroll_tax(): void
     {
         DB::table('employees')->insert([
             [
@@ -181,8 +192,15 @@ class TaxCertificateGenerationTest extends TestCase
             ['name' => 'BPJS Kesehatan', 'type' => 'deduction', 'amount' => 100000],
             ['name' => 'JHT Karyawan', 'type' => 'deduction', 'amount' => 200000],
             ['name' => 'JP Karyawan', 'type' => 'deduction', 'amount' => 300000],
+            ['name' => 'JHT Perusahaan', 'type' => 'info', 'amount' => 370000],
             ['name' => 'JKK Perusahaan', 'type' => 'info', 'amount' => 24000],
+            ['name' => 'Tunjangan Pajak (Gross Up)', 'type' => 'earning', 'amount' => 250000, 'is_taxable' => true],
             ['name' => 'PPh 21', 'type' => 'deduction', 'amount' => 250000],
+        ]);
+        // Koreksi kelebihan potong di Desember mengurangi bruto dan pajaknya.
+        $this->createPayrollDetail(2, '2026-12', 'published', 2, 90000000, [
+            ['name' => 'Tax Allowance', 'type' => 'earning', 'amount' => -50000, 'is_taxable' => true],
+            ['name' => 'PPh 21', 'type' => 'deduction', 'amount' => -50000],
         ]);
 
         $this->withSession(['admin_id' => 1])
@@ -200,14 +218,29 @@ class TaxCertificateGenerationTest extends TestCase
 
         $monthly = json_decode($certificate->monthly_details, true);
 
-        $this->assertEquals(600000.0, (float) $certificate->bpjs_annual);
-        $this->assertEquals(250000.0, (float) $certificate->tax_annual);
+        // Premi JKK perusahaan dan tunjangan pajak termasuk bruto; JHT perusahaan tidak.
+        $this->assertEquals(100224000.0, (float) $certificate->gross_annual);
+        $this->assertEquals(500000.0, (float) $certificate->bpjs_annual);
+        $this->assertEquals(200000.0, (float) $certificate->tax_annual);
+        $this->assertEquals([
+            'biaya_jabatan' => 5011200, 'netto' => 94712800, 'ptkp' => 54000000, 'pkp' => 40712800, 'tax' => 2035640,
+        ], $monthly['calculation']);
+        $this->assertEquals(94712800.0, (float) $certificate->nett_annual);
         $this->assertSame([
-            'BPJS Kesehatan',
             'JHT Karyawan',
             'JP Karyawan',
         ], array_column($monthly['months']['2026-01']['bpjs_components'], 'name'));
         $this->assertSame('draft', $certificate->status);
+
+        $certificate = \App\Models\TaxCertificate::with('employee.company')->findOrFail($certificate->id);
+        $pdf = view('admin.tax.bukti-potong-pdf', ['certificate' => $certificate, 'company' => $certificate->employee->company])->render();
+        $this->assertStringContainsString('PPh 21 terutang setahun', $pdf);
+        $this->assertStringContainsString('Rp 2.035.640', $pdf);
+
+        $this->withSession(['admin_id' => 1])
+            ->get(route('admin.tax.show-bukti-potong', $certificate->id))
+            ->assertOk()
+            ->assertSee('Rp 94.712.800');
     }
 
     public function test_bukti_potong_employee_picker_includes_inactive_employees_with_final_payroll_in_selected_year(): void

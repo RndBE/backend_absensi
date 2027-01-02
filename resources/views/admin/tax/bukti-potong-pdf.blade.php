@@ -51,9 +51,9 @@
         <tr>
             <th>Periode</th>
             <th class="right">Bruto</th>
-            <th class="right">BPJS Karyawan</th>
+            <th class="right">Iuran JHT/JP</th>
             <th class="right">PPh 21</th>
-            <th class="right">Netto</th>
+            <th class="right">Gaji Bersih</th>
         </tr>
     </thead>
     <tbody>
@@ -71,10 +71,12 @@
             <td class="right bold">Rp {{ number_format($certificate->gross_annual, 0, ',', '.') }}</td>
             <td class="right bold">Rp {{ number_format($certificate->bpjs_annual, 0, ',', '.') }}</td>
             <td class="right bold">Rp {{ number_format($certificate->tax_annual, 0, ',', '.') }}</td>
-            <td class="right bold">Rp {{ number_format($certificate->nett_annual, 0, ',', '.') }}</td>
+            <td class="right bold">Rp {{ number_format(collect($months)->sum('net'), 0, ',', '.') }}</td>
         </tr>
     </tbody>
 </table>
+
+@include('admin.tax._bukti-potong-calculation', ['style' => 'pdf'])
 
 <p class="muted">Dokumen ini digenerate dari data payroll final/published/locked di sistem.</p>
 </body>

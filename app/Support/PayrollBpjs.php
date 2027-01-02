@@ -69,14 +69,18 @@ class PayrollBpjs
      * Iuran JHT dan JP yang dibayar karyawan: satu-satunya iuran BPJS yang mengurangi
      * penghasilan bruto PPh 21. Iuran BPJS Kesehatan karyawan bukan pengurang.
      */
+    public static function isEmployeePensionComponent(array $component): bool
+    {
+        return ($component['type'] ?? '') === 'deduction'
+            && in_array(trim((string) ($component['name'] ?? '')), self::EMPLOYEE_PENSION_COMPONENT_NAMES, true);
+    }
+
     public static function employeePensionFromComponents(array $components): float
     {
         $total = 0.0;
 
         foreach ($components as $component) {
-            if (is_array($component)
-                && ($component['type'] ?? '') === 'deduction'
-                && in_array(trim((string) ($component['name'] ?? '')), self::EMPLOYEE_PENSION_COMPONENT_NAMES, true)) {
+            if (is_array($component) && self::isEmployeePensionComponent($component)) {
                 $total += (float) ($component['amount'] ?? 0);
             }
         }

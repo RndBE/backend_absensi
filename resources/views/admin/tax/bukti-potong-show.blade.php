@@ -46,12 +46,9 @@
         </div>
     </div>
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
-        <div class="text-[11px] font-bold text-gray-400 uppercase mb-3">Total</div>
+        <div class="text-[11px] font-bold text-gray-400 uppercase mb-3">Perhitungan Setahun</div>
         <div class="space-y-1 text-[12px] text-gray-600">
-            <div class="flex justify-between"><span>Bruto</span><span class="font-semibold text-gray-800">Rp {{ number_format($certificate->gross_annual, 0, ',', '.') }}</span></div>
-            <div class="flex justify-between"><span>BPJS Karyawan</span><span class="font-semibold text-gray-800">Rp {{ number_format($certificate->bpjs_annual, 0, ',', '.') }}</span></div>
-            <div class="flex justify-between"><span>PPh 21</span><span class="font-semibold text-red-600">Rp {{ number_format($certificate->tax_annual, 0, ',', '.') }}</span></div>
-            <div class="flex justify-between border-t border-gray-100 pt-2 mt-2"><span>Netto</span><span class="font-bold text-gray-900">Rp {{ number_format($certificate->nett_annual, 0, ',', '.') }}</span></div>
+            @include('admin.tax._bukti-potong-calculation', ['style' => 'card'])
         </div>
     </div>
 </div>
@@ -66,9 +63,9 @@
                 <tr class="bg-gray-50">
                     <th class="px-4 py-3 text-left text-[11px] font-bold uppercase text-gray-500 border-b">Periode</th>
                     <th class="px-4 py-3 text-right text-[11px] font-bold uppercase text-gray-500 border-b">Bruto</th>
-                    <th class="px-4 py-3 text-right text-[11px] font-bold uppercase text-gray-500 border-b">BPJS</th>
+                    <th class="px-4 py-3 text-right text-[11px] font-bold uppercase text-gray-500 border-b">Iuran JHT/JP</th>
                     <th class="px-4 py-3 text-right text-[11px] font-bold uppercase text-gray-500 border-b">PPh 21</th>
-                    <th class="px-4 py-3 text-right text-[11px] font-bold uppercase text-gray-500 border-b">Netto</th>
+                    <th class="px-4 py-3 text-right text-[11px] font-bold uppercase text-gray-500 border-b">Gaji Bersih</th>
                 </tr>
             </thead>
             <tbody>

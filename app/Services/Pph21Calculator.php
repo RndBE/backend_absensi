@@ -272,6 +272,35 @@ class Pph21Calculator
     }
 
     /**
+     * Pajak setahun atas penghasilan sebenarnya. Dipakai PPh 21 Desember dan bukti potong, supaya
+     * keduanya selalu sama.
+     *
+     * @param float $brutoAnnual   Bruto pajak setahun (lihat taxableBrutoFromComponents)
+     * @param float $pensionAnnual Iuran JHT/JP yang dipotong dari karyawan setahun
+     * @return array{biaya_jabatan: float, netto: float, ptkp: float, pkp: float, tax: float}
+     */
+    public function calculateAnnual(float $brutoAnnual, float $pensionAnnual, string $ptkpStatus): array
+    {
+        $ptkp = (float) ($this->ptkpValues[$ptkpStatus] ?? 54000000);
+
+        // Biaya jabatan: 5% dari total bruto, maksimal 6 juta setahun
+        $biayaJabatan = min(
+            $brutoAnnual * ($this->biayaJabatan['percentage'] ?? 5) / 100,
+            $this->biayaJabatan['max_annual'] ?? 6000000
+        );
+        $netto = $brutoAnnual - $biayaJabatan - $pensionAnnual;
+        $pkp = max($netto - $ptkp, 0);
+
+        return [
+            'biaya_jabatan' => (float) $biayaJabatan,
+            'netto' => (float) $netto,
+            'ptkp' => $ptkp,
+            'pkp' => (float) $pkp,
+            'tax' => (float) $this->calculateProgressiveTax($pkp),
+        ];
+    }
+
+    /**
      * Hitung PPh 21 Bulan Desember (Penghitungan Kembali Tahunan).
      *
      * Sesuai PER-16/PJ/2016 yang diperbarui PMK-168/PMK.03/2023:
@@ -306,10 +335,6 @@ class Pph21Calculator
         string $taxMethod = 'gross',
         float  $taxJanToNov = 0
     ): array {
-        $ptkpAnnual     = $this->ptkpValues[$ptkpStatus] ?? 54000000;
-        $biayaBjMaxAnnual = $this->biayaJabatan['max_annual'] ?? 6000000;
-        $biayaBjPct     = ($this->biayaJabatan['percentage'] ?? 5) / 100;
-
         // Selisih pajak setahun dengan yang sudah dipotong. Selain gross_up cukup satu putaran.
         $taxDelta = 0.0;
         for ($i = 0; $i < 50; $i++) {
@@ -318,17 +343,8 @@ class Pph21Calculator
             // Total bruto setahun sesungguhnya (bukan × 12)
             $brutoAnnual = $brutoJanToNov + $brutoDecember + $tunjangan;
 
-            // Biaya jabatan setahun (5% dari total bruto, max 6 juta)
-            $biayaJabatanAnnual = min($brutoAnnual * $biayaBjPct, $biayaBjMaxAnnual);
-
-            // Netto setahun sesungguhnya
-            $nettoAnnual = $brutoAnnual - $biayaJabatanAnnual - $pensionAnnual;
-
-            // PKP
-            $pkp = max($nettoAnnual - $ptkpAnnual, 0);
-
-            // Pajak setahun berdasarkan PKP aktual
-            $taxAnnual = $this->calculateProgressiveTax($pkp);
+            $annual = $this->calculateAnnual($brutoAnnual, $pensionAnnual, $ptkpStatus);
+            $taxAnnual = $annual['tax'];
 
             $previousDelta = $taxDelta;
             $taxDelta = round($taxAnnual - $taxJanToNov, 0);
@@ -347,12 +363,12 @@ class Pph21Calculator
             'bruto_december'        => round($brutoDecember, 0),
             'bruto_jan_to_nov'      => round($brutoJanToNov, 0),
             'bruto_annual_actual'   => round($brutoAnnual, 0),
-            'biaya_jabatan_annual'  => round($biayaJabatanAnnual, 0),
+            'biaya_jabatan_annual'  => round($annual['biaya_jabatan'], 0),
             'pension_annual'        => round($pensionAnnual, 0),
-            'netto_annual_actual'   => round($nettoAnnual, 0),
-            'ptkp_annual'           => $ptkpAnnual,
+            'netto_annual_actual'   => round($annual['netto'], 0),
+            'ptkp_annual'           => $annual['ptkp'],
             'ptkp_status'           => $ptkpStatus,
-            'pkp'                   => round($pkp, 0),
+            'pkp'                   => round($annual['pkp'], 0),
             'tax_annual'            => round($taxAnnual, 0),
             'tax_jan_to_nov'        => round($taxJanToNov, 0),
             'tax_december'          => $taxDecember,
