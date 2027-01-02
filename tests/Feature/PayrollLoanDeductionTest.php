@@ -604,11 +604,11 @@ class PayrollLoanDeductionTest extends TestCase
 
         // Desember dihitung ulang tahunan & progresif (bukan TER): bruto 80.912.000
         // - biaya jabatan 4.045.600 - JHT/JP karyawan yang dipotong 1.700.423 = netto 75.165.977
-        // → PKP 21.165.977 → 5% = 1.058.299. BPJS Kesehatan karyawan bukan pengurang.
+        // → PKP 21.165.977, dibulatkan 21.165.000 → 5% = 1.058.250. BPJS Kesehatan karyawan bukan pengurang.
         $this->assertSame(120000.0, $this->componentAmount($before, 'BPJS Kesehatan'));
-        $this->assertSame(1058299.0, $this->componentAmount($before, 'PPh 21 *Desember'));
+        $this->assertSame(1058250.0, $this->componentAmount($before, 'PPh 21 *Desember'));
 
-        // JHT diturunkan 1.000.000 → PKP 22.165.977 → 1.108.299; iuran Kesehatan tidak berpengaruh.
+        // JHT diturunkan 1.000.000 → PKP 22.165.000 → 1.108.250; iuran Kesehatan tidak berpengaruh.
         $request = \Illuminate\Http\Request::create('/x', 'PUT', [
             'components' => $this->componentFormPayload($before, ['BPJS Kesehatan' => 20000, 'JHT Karyawan' => 600000]),
         ]);
@@ -616,7 +616,7 @@ class PayrollLoanDeductionTest extends TestCase
 
         $after = $detail->fresh()->components;
         $this->assertSame(20000.0, $this->componentAmount($after, 'BPJS Kesehatan'));
-        $this->assertSame(1108299.0, $this->componentAmount($after, 'PPh 21 *Desember'));
+        $this->assertSame(1108250.0, $this->componentAmount($after, 'PPh 21 *Desember'));
     }
 
     public function test_december_counts_income_and_tax_of_january_to_november(): void
@@ -634,7 +634,7 @@ class PayrollLoanDeductionTest extends TestCase
 
         // Bruto setahun termasuk tunjangan pajak Desember: pajaknya tepat habis.
         $bruto = 111100000 + 10000000 + $allowance;
-        $pkp = $bruto - min($bruto * 0.05, 6000000) - 54000000;
+        $pkp = floor(($bruto - min($bruto * 0.05, 6000000) - 54000000) / 1000) * 1000;
         $expected = min($pkp, 60000000) * 0.05 + max($pkp - 60000000, 0) * 0.15;
         $this->assertEqualsWithDelta($expected, 1100000 + $tax, 1.0);
         $this->assertSame(10000000.0, (float) $detail->net_salary);

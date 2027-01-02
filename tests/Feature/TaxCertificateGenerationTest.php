@@ -223,7 +223,7 @@ class TaxCertificateGenerationTest extends TestCase
         $this->assertEquals(500000.0, (float) $certificate->bpjs_annual);
         $this->assertEquals(200000.0, (float) $certificate->tax_annual);
         $this->assertEquals([
-            'biaya_jabatan' => 5011200, 'netto' => 94712800, 'ptkp' => 54000000, 'pkp' => 40712800, 'tax' => 2035640,
+            'biaya_jabatan' => 5011200, 'netto' => 94712800, 'ptkp' => 54000000, 'pkp' => 40712000, 'tax' => 2035600,
         ], $monthly['calculation']);
         $this->assertEquals(94712800.0, (float) $certificate->nett_annual);
         $this->assertSame([
@@ -235,7 +235,7 @@ class TaxCertificateGenerationTest extends TestCase
         $certificate = \App\Models\TaxCertificate::with('employee.company')->findOrFail($certificate->id);
         $pdf = view('admin.tax.bukti-potong-pdf', ['certificate' => $certificate, 'company' => $certificate->employee->company])->render();
         $this->assertStringContainsString('PPh 21 terutang setahun', $pdf);
-        $this->assertStringContainsString('Rp 2.035.640', $pdf);
+        $this->assertStringContainsString('Rp 2.035.600', $pdf);
 
         $this->withSession(['admin_id' => 1])
             ->get(route('admin.tax.show-bukti-potong', $certificate->id))

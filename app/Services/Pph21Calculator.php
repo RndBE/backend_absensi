@@ -289,7 +289,8 @@ class Pph21Calculator
             $this->biayaJabatan['max_annual'] ?? 6000000
         );
         $netto = $brutoAnnual - $biayaJabatan - $pensionAnnual;
-        $pkp = max($netto - $ptkp, 0);
+        // PKP dibulatkan ke bawah ke ribuan penuh (UU PPh Pasal 17 ayat 4).
+        $pkp = floor(round(max($netto - $ptkp, 0), 2) / 1000) * 1000;
 
         return [
             'biaya_jabatan' => (float) $biayaJabatan,
