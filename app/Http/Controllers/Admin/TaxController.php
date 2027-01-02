@@ -349,9 +349,11 @@ class TaxController extends Controller
 
             $brutoJanToNov = 0;
             $taxJanToNov = 0;
+            $pensionAnnual = (float) ($bpjs['jht']['employee'] ?? 0) + (float) ($bpjs['jp']['employee'] ?? 0);
             foreach ($prevDetails as $prevDetail) {
                 $brutoJanToNov += (float) $prevDetail->total_earning;
                 $prevComps = is_array($prevDetail->components) ? $prevDetail->components : json_decode($prevDetail->components, true) ?? [];
+                $pensionAnnual += \App\Support\PayrollBpjs::employeePensionFromComponents($prevComps);
                 foreach ($prevComps as $prevComp) {
                     if (stripos($prevComp['name'] ?? '', 'PPh') !== false && ($prevComp['type'] ?? '') === 'deduction') {
                         $taxJanToNov += (float) ($prevComp['amount'] ?? 0);
@@ -362,7 +364,7 @@ class TaxController extends Controller
             $tax = $pph21Calc->calculateDecember(
                 brutoDecember: $bruto,
                 brutoJanToNov: $brutoJanToNov,
-                bpjsEmployeeMonthly: $bpjs['employee_total'],
+                pensionAnnual: $pensionAnnual,
                 ptkpStatus: $ptkpStatus,
                 taxMethod: $taxMethod,
                 taxJanToNov: $taxJanToNov

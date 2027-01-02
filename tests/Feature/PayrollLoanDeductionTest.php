@@ -603,20 +603,20 @@ class PayrollLoanDeductionTest extends TestCase
         $before = $detail->components;
 
         // Desember dihitung ulang tahunan & progresif (bukan TER): bruto 80.912.000
-        // - biaya jabatan 4.045.600 - BPJS karyawan setahun 21.845.076 = netto 55.021.324
-        // → PKP 1.021.324 → 5% = 51.066.
+        // - biaya jabatan 4.045.600 - JHT/JP karyawan yang dipotong 1.700.423 = netto 75.165.977
+        // → PKP 21.165.977 → 5% = 1.058.299. BPJS Kesehatan karyawan bukan pengurang.
         $this->assertSame(120000.0, $this->componentAmount($before, 'BPJS Kesehatan'));
-        $this->assertSame(51066.0, $this->componentAmount($before, 'PPh 21 *Desember'));
+        $this->assertSame(1058299.0, $this->componentAmount($before, 'PPh 21 *Desember'));
 
-        // Iuran karyawan diturunkan → pengurang setahun menyusut → PKP 2.221.324 → 111.066.
+        // JHT diturunkan 1.000.000 → PKP 22.165.977 → 1.108.299; iuran Kesehatan tidak berpengaruh.
         $request = \Illuminate\Http\Request::create('/x', 'PUT', [
-            'components' => $this->componentFormPayload($before, ['BPJS Kesehatan' => 20000]),
+            'components' => $this->componentFormPayload($before, ['BPJS Kesehatan' => 20000, 'JHT Karyawan' => 600000]),
         ]);
         (new PayrollRunController)->updateDetail($request, $run->id, $detail->id);
 
         $after = $detail->fresh()->components;
         $this->assertSame(20000.0, $this->componentAmount($after, 'BPJS Kesehatan'));
-        $this->assertSame(111066.0, $this->componentAmount($after, 'PPh 21 *Desember'));
+        $this->assertSame(1108299.0, $this->componentAmount($after, 'PPh 21 *Desember'));
     }
 
     public function test_december_counts_income_and_tax_of_january_to_november(): void
@@ -659,8 +659,21 @@ class PayrollLoanDeductionTest extends TestCase
         $this->assertSame(4220000.0, (float) $detail->net_salary);
     }
 
+    public function test_december_deducts_only_jht_and_jp_actually_withheld(): void
+    {
+        [$detail, $components] = $this->decemberDetail('des-jht', 'gross', 10000000, 0, [
+            ['name' => 'JHT Employees', 'type' => 'deduction', 'amount' => 200000],
+            ['name' => 'BPJS K Employee', 'type' => 'deduction', 'amount' => 100000],
+            ['name' => 'JHT Pemberi Kerja Paid', 'type' => 'deduction', 'amount' => 370000],
+        ]);
+
+        // 120.000.000 - 6.000.000 - JHT 11 x 200.000 - PTKP 54.000.000 = 57.800.000 → 5%.
+        $this->assertSame(2890000.0, $this->componentAmount($components, 'PPh 21 *Desember'));
+        $this->assertStringContainsString('JHT/JP setahun: Rp 2.200.000', collect($components)->firstWhere('name', 'PPh 21 *Desember')['detail']);
+    }
+
     /** Slip Desember seorang karyawan tanpa BPJS yang punya sebelas slip sebelumnya di tahun itu. */
-    private function decemberDetail(string $suffix, string $taxMethod, float $basic, float $monthlyTax): array
+    private function decemberDetail(string $suffix, string $taxMethod, float $basic, float $monthlyTax, array $extraComponents = []): array
     {
         [$employee, $admin] = $this->seedBpjsScenario($suffix, null, null);
         EmployeePayroll::where('employee_id', $employee->id)
@@ -681,6 +694,7 @@ class PayrollLoanDeductionTest extends TestCase
                 'total_deduction' => $monthlyTax,
                 'net_salary' => $basic,
                 'components' => [
+                    ...$extraComponents,
                     ['name' => 'Tax Allowance', 'type' => 'earning', 'amount' => $monthlyTax, 'is_taxable' => true],
                     ['name' => $period < '2026-06' ? 'PPH 21' : 'PPh 21', 'type' => 'deduction', 'amount' => $monthlyTax, 'is_taxable' => false],
                 ],

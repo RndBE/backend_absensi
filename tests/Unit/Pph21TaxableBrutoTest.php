@@ -68,4 +68,29 @@ class Pph21TaxableBrutoTest extends TestCase
             Pph21Calculator::taxableEmployerBpjs($bpjs)
         );
     }
+
+    public function test_imported_slip_adds_employer_premiums_from_the_wage_base(): void
+    {
+        // Upah 15.850.000: Kesehatan 4% dibatasi 12 juta = 480.000, JKK 38.040, JKM 47.550.
+        $components = [
+            ['name' => 'Rate BPJS Kesehatan', 'type' => 'info', 'amount' => 15_850_000, 'is_taxable' => false],
+            ['name' => 'Rate BPJS Ketenagakerjaan', 'type' => 'info', 'amount' => 15_850_000, 'is_taxable' => false],
+        ];
+
+        $this->assertSame(16_415_590.0, Pph21Calculator::taxableBrutoFromComponents(15_850_000.0, $components));
+    }
+
+    public function test_imported_march_slip_keeps_listed_premiums_and_skips_employer_jht(): void
+    {
+        $components = [
+            ['name' => 'Iuran BPJS Kes', 'type' => 'earning', 'amount' => 480_000, 'is_taxable' => true],
+            ['name' => 'JKK Pemberi Kerja', 'type' => 'earning', 'amount' => 38_040, 'is_taxable' => true],
+            ['name' => 'JKM Pemberi Kerja', 'type' => 'earning', 'amount' => 47_550, 'is_taxable' => true],
+            ['name' => 'JHT Pemberi Kerja', 'type' => 'earning', 'amount' => 586_450, 'is_taxable' => true],
+            ['name' => 'Rate BPJS Kesehatan', 'type' => 'info', 'amount' => 15_850_000, 'is_taxable' => false],
+            ['name' => 'Rate BPJS Ketenagakerjaan', 'type' => 'info', 'amount' => 15_850_000, 'is_taxable' => false],
+        ];
+
+        $this->assertSame(16_415_590.0, Pph21Calculator::taxableBrutoFromComponents(15_850_000.0, $components));
+    }
 }

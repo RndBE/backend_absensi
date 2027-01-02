@@ -212,14 +212,32 @@ class Pph21Calculator
      * payslip: gaji pokok + seluruh earning taxable + premi pemberi kerja yang
      * objek pajak (JKK, JKM, BPJS Kesehatan 4%). Potongan karyawan, earning
      * non-taxable, serta JHT/JP pemberi kerja tidak dihitung.
+     *
+     * Slip impor Jan-Mei 2026 bentuknya lain: Maret mencatat premi pemberi kerja (termasuk JHT)
+     * sebagai earning taxable, bulan lainnya hanya menyimpan dasar upahnya di baris "Rate BPJS ...".
      */
     public static function taxableBrutoFromComponents(float $basic, array $components): float
     {
         $bruto = $basic;
+        $legacyPremi = 0.0;
+        $premiAsEarning = false;
 
         foreach ($components as $c) {
             $type = $c['type'] ?? '';
+            $name = trim((string) ($c['name'] ?? ''));
             $amount = (float) ($c['amount'] ?? 0);
+
+            if ($type === 'earning' && in_array($name, ['JHT Pemberi Kerja', 'JP Pemberi Kerja'], true)) {
+                continue;
+            }
+            if ($type === 'earning' && in_array($name, ['Iuran BPJS Kes', 'JKK Pemberi Kerja', 'JKM Pemberi Kerja'], true)) {
+                $premiAsEarning = true;
+            }
+            if ($type === 'info' && $name === 'Rate BPJS Kesehatan') {
+                $legacyPremi += round(min($amount, 12000000) * 0.04);
+            } elseif ($type === 'info' && $name === 'Rate BPJS Ketenagakerjaan') {
+                $legacyPremi += round($amount * 0.0024) + round($amount * 0.003); // JKK + JKM
+            }
 
             if ($type === 'earning' && ! empty($c['is_taxable'])) {
                 $bruto += $amount;
@@ -228,7 +246,7 @@ class Pph21Calculator
             }
         }
 
-        return $bruto;
+        return $premiAsEarning ? $bruto : $bruto + $legacyPremi;
     }
 
     public function lookupTerMonthlyRate(float $brutoMonthly, string $category): float
@@ -263,7 +281,7 @@ class Pph21Calculator
      * Rumus:
      *   Bruto Jan-Des  = Bruto Jan-Nov (actual) + Bruto Desember
      *   BJ Setahun     = min(Bruto Setahun × 5%, 6.000.000)
-     *   Netto Setahun  = Bruto Setahun - BJ Setahun - BPJS Karyawan Setahun
+     *   Netto Setahun  = Bruto Setahun - BJ Setahun - Iuran JHT/JP Karyawan Setahun
      *   PKP            = Netto Setahun - PTKP
      *   Pajak Setahun  = tarif progresif atas PKP
      *   PPh21 Des      = Pajak Setahun - Pajak Jan-Nov yang sudah dipotong
@@ -274,7 +292,7 @@ class Pph21Calculator
      *
      * @param float  $brutoDecember         Penghasilan bruto bulan Desember
      * @param float  $brutoJanToNov         Total bruto Jan-Nov (dari payslip aktual)
-     * @param float  $bpjsEmployeeMonthly   BPJS karyawan per bulan (× 12 untuk setahun)
+     * @param float  $pensionAnnual         Iuran JHT/JP yang benar-benar dipotong dari karyawan, Jan-Des
      * @param string $ptkpStatus            Status PTKP
      * @param string $taxMethod             gross | gross_up | nett
      * @param float  $taxJanToNov           PPh 21 yang sudah dipotong Jan-Nov
@@ -283,7 +301,7 @@ class Pph21Calculator
     public function calculateDecember(
         float  $brutoDecember,
         float  $brutoJanToNov,
-        float  $bpjsEmployeeMonthly,
+        float  $pensionAnnual,
         string $ptkpStatus,
         string $taxMethod = 'gross',
         float  $taxJanToNov = 0
@@ -291,9 +309,6 @@ class Pph21Calculator
         $ptkpAnnual     = $this->ptkpValues[$ptkpStatus] ?? 54000000;
         $biayaBjMaxAnnual = $this->biayaJabatan['max_annual'] ?? 6000000;
         $biayaBjPct     = ($this->biayaJabatan['percentage'] ?? 5) / 100;
-
-        // BPJS setahun (× 12 karena per bulan)
-        $bpjsAnnual = $bpjsEmployeeMonthly * 12;
 
         // Selisih pajak setahun dengan yang sudah dipotong. Selain gross_up cukup satu putaran.
         $taxDelta = 0.0;
@@ -307,7 +322,7 @@ class Pph21Calculator
             $biayaJabatanAnnual = min($brutoAnnual * $biayaBjPct, $biayaBjMaxAnnual);
 
             // Netto setahun sesungguhnya
-            $nettoAnnual = $brutoAnnual - $biayaJabatanAnnual - $bpjsAnnual;
+            $nettoAnnual = $brutoAnnual - $biayaJabatanAnnual - $pensionAnnual;
 
             // PKP
             $pkp = max($nettoAnnual - $ptkpAnnual, 0);
@@ -333,7 +348,7 @@ class Pph21Calculator
             'bruto_jan_to_nov'      => round($brutoJanToNov, 0),
             'bruto_annual_actual'   => round($brutoAnnual, 0),
             'biaya_jabatan_annual'  => round($biayaJabatanAnnual, 0),
-            'bpjs_annual'           => round($bpjsAnnual, 0),
+            'pension_annual'        => round($pensionAnnual, 0),
             'netto_annual_actual'   => round($nettoAnnual, 0),
             'ptkp_annual'           => $ptkpAnnual,
             'ptkp_status'           => $ptkpStatus,

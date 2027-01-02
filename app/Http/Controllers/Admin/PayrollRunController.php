@@ -1279,11 +1279,13 @@ class PayrollRunController extends Controller
             })->where('employee_id', $empId)->get();
 
             $brutoJanToNov = 0;
+            $pensionAnnual = PayrollBpjs::employeePensionFromComponents($components);
             foreach ($prevDetails as $pd) {
                 $comps = is_array($pd->components) ? $pd->components : json_decode($pd->components, true) ?? [];
                 // Bruto pajak Jan-Nov = dasar PPh (termasuk premi pemberi kerja
                 // yang objek pajak), bukan total_earning tunai.
                 $brutoJanToNov += Pph21Calculator::taxableBrutoFromComponents((float) $pd->basic_salary, $comps);
+                $pensionAnnual += PayrollBpjs::employeePensionFromComponents($comps);
             }
             // Slip impor Jan-Mei menulisnya "PPH 21"; helper ini mengenali keduanya.
             $taxJanToNov = $this->sumPriorPph21Paid($prevDetails);
@@ -1291,7 +1293,7 @@ class PayrollRunController extends Controller
             $tax = $pph21Calc->calculateDecember(
                 brutoDecember      : $brutoTaxable,
                 brutoJanToNov      : $brutoJanToNov,
-                bpjsEmployeeMonthly: $bpjsEmployeeTotal,
+                pensionAnnual      : $pensionAnnual,
                 ptkpStatus         : $ptkpStatus,
                 taxMethod          : $taxMethod,
                 taxJanToNov        : $taxJanToNov
@@ -1299,6 +1301,7 @@ class PayrollRunController extends Controller
             $detailNote = "Desember — Penghitungan Kembali Tahunan\n"
                         .'Bruto Jan-Nov: Rp '.number_format($brutoJanToNov, 0, ',', '.').' | '
                         .'Pajak Jan-Nov: Rp '.number_format($taxJanToNov, 0, ',', '.').' | '
+                        .'JHT/JP setahun: Rp '.number_format($pensionAnnual, 0, ',', '.').' | '
                         .'PKP Aktual: Rp '.number_format($tax['pkp'], 0, ',', '.');
         } elseif ($isResignMonth) {
             // ── Bulan terakhir karyawan resign: penghitungan progresif (PMK-168/2023) ──
