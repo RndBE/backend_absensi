@@ -279,7 +279,7 @@ class Pph21Calculator
      * @param float $pensionAnnual Iuran JHT/JP yang dipotong dari karyawan setahun
      * @return array{biaya_jabatan: float, netto: float, ptkp: float, pkp: float, tax: float}
      */
-    public function calculateAnnual(float $brutoAnnual, float $pensionAnnual, string $ptkpStatus): array
+    public function calculateAnnual(float $brutoAnnual, float $pensionAnnual, string $ptkpStatus, bool $roundPkp = true): array
     {
         $ptkp = (float) ($this->ptkpValues[$ptkpStatus] ?? 54000000);
 
@@ -290,7 +290,10 @@ class Pph21Calculator
         );
         $netto = $brutoAnnual - $biayaJabatan - $pensionAnnual;
         // PKP dibulatkan ke bawah ke ribuan penuh (UU PPh Pasal 17 ayat 4).
-        $pkp = floor(round(max($netto - $ptkp, 0), 2) / 1000) * 1000;
+        $pkp = round(max($netto - $ptkp, 0), 2);
+        if ($roundPkp) {
+            $pkp = floor($pkp / 1000) * 1000;
+        }
 
         return [
             'biaya_jabatan' => (float) $biayaJabatan,
@@ -338,6 +341,21 @@ class Pph21Calculator
     ): array {
         // Selisih pajak setahun dengan yang sudah dipotong. Selain gross_up cukup satu putaran.
         $taxDelta = 0.0;
+
+        // Karena PKP dibulatkan ke ribuan, bisa ada dua tunjangan pajak yang sama-sama pas. Mulai dari
+        // hasil gross up tanpa pembulatan, supaya yang dipakai yang terdekat dengan pajak sebenarnya.
+        if ($taxMethod === 'gross_up') {
+            for ($i = 0; $i < 50; $i++) {
+                $previousDelta = $taxDelta;
+                $unrounded = $this->calculateAnnual($brutoJanToNov + $brutoDecember + $taxDelta, $pensionAnnual, $ptkpStatus, false);
+                $taxDelta = round($unrounded['tax'] - $taxJanToNov, 0);
+
+                if ($taxDelta === $previousDelta) {
+                    break;
+                }
+            }
+        }
+
         for ($i = 0; $i < 50; $i++) {
             $tunjangan = $taxMethod === 'gross_up' ? $taxDelta : 0.0;
 

@@ -62,6 +62,18 @@ class Pph21CalculatorTerTest extends TestCase
         $this->assertSame($result['pph21_deduction'], $result['tunjangan_pajak']);
     }
 
+    public function test_december_gross_up_picks_the_allowance_closest_to_the_unrounded_tax(): void
+    {
+        $calculator = new Pph21Calculator('2026-12-01');
+
+        // Tunjangan 11.999.700 (PKP 559.999.000) dan 12.000.000 (PKP 560.000.000) sama-sama pas.
+        $tax = $calculator->calculateDecember(67000100, 550000000, 9000000, 'TK/0', 'gross_up', 100000000);
+
+        $this->assertEquals(560000000, $tax['pkp']);
+        $this->assertEquals(12000000, $tax['tax_december']);
+        $this->assertEquals(12000000, $tax['tunjangan_pajak']);
+    }
+
     public function test_final_month_exposes_refund_when_prior_pph_exceeds_progressive_tax(): void
     {
         $this->seedTaxSettings();
