@@ -619,6 +619,81 @@ class PayrollLoanDeductionTest extends TestCase
         $this->assertSame(111066.0, $this->componentAmount($after, 'PPh 21 *Desember'));
     }
 
+    public function test_december_counts_income_and_tax_of_january_to_november(): void
+    {
+        // Sebelas bulan lalu: bruto 10.100.000 per bulan, pajak 100.000, lima bulan pertama bernama "PPH 21".
+        [$detail, $components] = $this->decemberDetail('des-kurang', 'gross_up', 10000000, 100000);
+
+        $tax = $this->componentAmount($components, 'PPh 21 *Desember');
+        $allowance = $this->componentAmount($components, 'Tunjangan Pajak (Gross Up)');
+
+        $this->assertGreaterThan(0.0, $tax, 'Pajak setahun lebih besar dari yang sudah dipotong.');
+        $this->assertSame($tax, $allowance, 'Pajaknya ditanggung perusahaan.');
+        $this->assertStringContainsString('Bruto Jan-Nov: Rp 111.100.000', collect($components)->firstWhere('name', 'PPh 21 *Desember')['detail']);
+        $this->assertStringContainsString('Pajak Jan-Nov: Rp 1.100.000', collect($components)->firstWhere('name', 'PPh 21 *Desember')['detail']);
+
+        // Bruto setahun termasuk tunjangan pajak Desember: pajaknya tepat habis.
+        $bruto = 111100000 + 10000000 + $allowance;
+        $pkp = $bruto - min($bruto * 0.05, 6000000) - 54000000;
+        $expected = min($pkp, 60000000) * 0.05 + max($pkp - 60000000, 0) * 0.15;
+        $this->assertEqualsWithDelta($expected, 1100000 + $tax, 1.0);
+        $this->assertSame(10000000.0, (float) $detail->net_salary);
+    }
+
+    public function test_december_reverses_tax_withheld_too_much_without_changing_gross_up_pay(): void
+    {
+        // Penghasilan setahun di bawah PTKP, tapi sudah dipotong 20.000 per bulan.
+        [$detail, $components] = $this->decemberDetail('des-lebih', 'gross_up', 4000000, 20000);
+
+        $this->assertSame(-220000.0, $this->componentAmount($components, 'Tax Allowance'));
+        $this->assertSame(-220000.0, $this->componentAmount($components, 'PPh 21'));
+        $this->assertSame(4000000.0, (float) $detail->net_salary);
+    }
+
+    public function test_december_returns_tax_withheld_too_much_to_gross_employees(): void
+    {
+        [$detail, $components] = $this->decemberDetail('des-gross', 'gross', 4000000, 20000);
+
+        $this->assertNull(collect($components)->firstWhere('name', 'Tax Allowance'));
+        $this->assertSame(-220000.0, $this->componentAmount($components, 'PPh 21'));
+        $this->assertSame(4220000.0, (float) $detail->net_salary);
+    }
+
+    /** Slip Desember seorang karyawan tanpa BPJS yang punya sebelas slip sebelumnya di tahun itu. */
+    private function decemberDetail(string $suffix, string $taxMethod, float $basic, float $monthlyTax): array
+    {
+        [$employee, $admin] = $this->seedBpjsScenario($suffix, null, null);
+        EmployeePayroll::where('employee_id', $employee->id)
+            ->update(['basic_salary' => $basic, 'tax_method' => $taxMethod]);
+
+        // Desember tahun lalu tidak ikut dihitung.
+        $periods = ['2025-12' => 'published', '2026-11' => 'published'];
+        for ($month = 1; $month <= 10; $month++) {
+            $periods[sprintf('2026-%02d', $month)] = 'published';
+        }
+        foreach ($periods as $period => $status) {
+            $previous = PayrollRun::create(['period' => $period, 'created_by' => $admin->id, 'status' => $status]);
+            PayrollRunDetail::create([
+                'payroll_run_id' => $previous->id,
+                'employee_id' => $employee->id,
+                'basic_salary' => $basic,
+                'total_earning' => $basic + $monthlyTax,
+                'total_deduction' => $monthlyTax,
+                'net_salary' => $basic,
+                'components' => [
+                    ['name' => 'Tax Allowance', 'type' => 'earning', 'amount' => $monthlyTax, 'is_taxable' => true],
+                    ['name' => $period < '2026-06' ? 'PPH 21' : 'PPh 21', 'type' => 'deduction', 'amount' => $monthlyTax, 'is_taxable' => false],
+                ],
+            ]);
+        }
+
+        $run = PayrollRun::create(['period' => '2026-12', 'created_by' => $admin->id, 'status' => 'draft']);
+        $this->invokePrivate(new PayrollRunController, 'generateDetails', [$run, [$employee->id]]);
+        $detail = PayrollRunDetail::where('payroll_run_id', $run->id)->firstOrFail();
+
+        return [$detail, $detail->components];
+    }
+
     public function test_editing_non_bpjs_component_leaves_pph21_untouched(): void
     {
         [$employee, $admin] = $this->seedBpjsScenario('bpjs-tax-other', 'KES-902', 'TK-902');

@@ -1272,25 +1272,21 @@ class PayrollRunController extends Controller
             // Ambil akumulasi bruto & PPh21 Jan-Nov dari payroll run detail tahun ini
             $year = $periodStart->year;
             $prevDetails = PayrollRunDetail::whereHas('payrollRun', function ($q) use ($year) {
-                $q->whereYear('period', $year)
-                    ->whereMonth('period', '<=', 11) // Jan-Nov only
+                // period berupa teks 'YYYY-MM'; whereYear/whereMonth tidak pernah cocok dengannya.
+                $q->where('period', 'like', $year.'-%')
+                    ->where('period', '<', $year.'-12') // Jan-Nov only
                     ->where('status', '!=', 'draft');
             })->where('employee_id', $empId)->get();
 
             $brutoJanToNov = 0;
-            $taxJanToNov = 0;
             foreach ($prevDetails as $pd) {
                 $comps = is_array($pd->components) ? $pd->components : json_decode($pd->components, true) ?? [];
                 // Bruto pajak Jan-Nov = dasar PPh (termasuk premi pemberi kerja
                 // yang objek pajak), bukan total_earning tunai.
                 $brutoJanToNov += Pph21Calculator::taxableBrutoFromComponents((float) $pd->basic_salary, $comps);
-                // Sum PPh21 deduction components
-                foreach ($comps as $c) {
-                    if (str_contains($c['name'] ?? '', 'PPh') && ($c['type'] ?? '') === 'deduction') {
-                        $taxJanToNov += (float) ($c['amount'] ?? 0);
-                    }
-                }
             }
+            // Slip impor Jan-Mei menulisnya "PPH 21"; helper ini mengenali keduanya.
+            $taxJanToNov = $this->sumPriorPph21Paid($prevDetails);
 
             $tax = $pph21Calc->calculateDecember(
                 brutoDecember      : $brutoTaxable,
@@ -1384,17 +1380,20 @@ class PayrollRunController extends Controller
 
         if (($tax['pph21_refund'] ?? 0) > 0) {
             $refund = (float) $tax['pph21_refund'];
-            $taxComponents[] = [
-                'id' => null,
-                'name' => 'Tax Allowance',
-                'type' => 'earning',
-                'category' => 'one-time',
-                'amount' => -$refund,
-                'is_taxable' => true,
-                'is_auto' => true,
-                'detail' => 'Reversal tax allowance bulan sebelumnya.',
-            ];
-            $earningDelta -= $refund;
+            // Desember, metode gross: pajaknya dulu dibayar karyawan, jadi kelebihannya kembali ke dia.
+            if (! $isDecember || $taxMethod === 'gross_up') {
+                $taxComponents[] = [
+                    'id' => null,
+                    'name' => 'Tax Allowance',
+                    'type' => 'earning',
+                    'category' => 'one-time',
+                    'amount' => -$refund,
+                    'is_taxable' => true,
+                    'is_auto' => true,
+                    'detail' => 'Reversal tax allowance bulan sebelumnya.',
+                ];
+                $earningDelta -= $refund;
+            }
 
             $taxComponents[] = [
                 'id' => null,
@@ -1406,7 +1405,7 @@ class PayrollRunController extends Controller
                 'is_auto' => true,
                 'detail' => 'PPh21 sudah dipotong: Rp '.number_format((float) ($tax['tax_already_paid'] ?? 0), 0, ',', '.')
                     .' | Pajak periode final: Rp '.number_format((float) ($tax['tax_for_period'] ?? 0), 0, ',', '.')
-                    .' | Dikembalikan di payroll bulan terakhir.',
+                    .($isDecember ? ' | Kelebihan potong Jan-Nov.' : ' | Dikembalikan di payroll bulan terakhir.'),
             ];
             $deductionDelta -= $refund;
         }

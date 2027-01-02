@@ -268,6 +268,10 @@ class Pph21Calculator
      *   Pajak Setahun  = tarif progresif atas PKP
      *   PPh21 Des      = Pajak Setahun - Pajak Jan-Nov yang sudah dipotong
      *
+     * Hasilnya bisa minus: kelebihan potong Jan-Nov dikembalikan lewat pph21_refund. Pada metode
+     * gross_up tunjangan pajaknya ikut menambah (atau mengurangi) bruto setahun, jadi dicari sampai
+     * tunjangan = selisih pajaknya; gaji bersih karyawan tidak berubah.
+     *
      * @param float  $brutoDecember         Penghasilan bruto bulan Desember
      * @param float  $brutoJanToNov         Total bruto Jan-Nov (dari payslip aktual)
      * @param float  $bpjsEmployeeMonthly   BPJS karyawan per bulan (× 12 untuk setahun)
@@ -288,26 +292,40 @@ class Pph21Calculator
         $biayaBjMaxAnnual = $this->biayaJabatan['max_annual'] ?? 6000000;
         $biayaBjPct     = ($this->biayaJabatan['percentage'] ?? 5) / 100;
 
-        // Total bruto setahun sesungguhnya (bukan × 12)
-        $brutoAnnual = $brutoJanToNov + $brutoDecember;
-
-        // Biaya jabatan setahun (5% dari total bruto, max 6 juta)
-        $biayaJabatanAnnual = min($brutoAnnual * $biayaBjPct, $biayaBjMaxAnnual);
-
         // BPJS setahun (× 12 karena per bulan)
         $bpjsAnnual = $bpjsEmployeeMonthly * 12;
 
-        // Netto setahun sesungguhnya
-        $nettoAnnual = $brutoAnnual - $biayaJabatanAnnual - $bpjsAnnual;
+        // Selisih pajak setahun dengan yang sudah dipotong. Selain gross_up cukup satu putaran.
+        $taxDelta = 0.0;
+        for ($i = 0; $i < 50; $i++) {
+            $tunjangan = $taxMethod === 'gross_up' ? $taxDelta : 0.0;
 
-        // PKP
-        $pkp = max($nettoAnnual - $ptkpAnnual, 0);
+            // Total bruto setahun sesungguhnya (bukan × 12)
+            $brutoAnnual = $brutoJanToNov + $brutoDecember + $tunjangan;
 
-        // Pajak setahun berdasarkan PKP aktual
-        $taxAnnual = $this->calculateProgressiveTax($pkp);
+            // Biaya jabatan setahun (5% dari total bruto, max 6 juta)
+            $biayaJabatanAnnual = min($brutoAnnual * $biayaBjPct, $biayaBjMaxAnnual);
 
-        // PPh 21 Desember = sisa pajak yang belum dibayar
-        $taxDecember = max(round($taxAnnual - $taxJanToNov, 0), 0);
+            // Netto setahun sesungguhnya
+            $nettoAnnual = $brutoAnnual - $biayaJabatanAnnual - $bpjsAnnual;
+
+            // PKP
+            $pkp = max($nettoAnnual - $ptkpAnnual, 0);
+
+            // Pajak setahun berdasarkan PKP aktual
+            $taxAnnual = $this->calculateProgressiveTax($pkp);
+
+            $previousDelta = $taxDelta;
+            $taxDelta = round($taxAnnual - $taxJanToNov, 0);
+
+            if ($taxMethod !== 'gross_up' || $taxDelta === $previousDelta) {
+                break;
+            }
+        }
+
+        // PPh 21 Desember = sisa pajak yang belum dibayar; kelebihannya dikembalikan.
+        $taxDecember = max($taxDelta, 0);
+        $taxRefund = $taxMethod === 'nett' ? 0 : max(-$taxDelta, 0);
 
         return [
             'method'                => 'december_annual',
@@ -326,7 +344,10 @@ class Pph21Calculator
             'tax_method'            => $taxMethod,
             // Compat with callers that use pph21_deduction
             'pph21_deduction'       => ($taxMethod === 'nett') ? 0 : $taxDecember,
-            'tunjangan_pajak'       => 0,  // gross-up untuk Des tidak dihitung iterasi
+            'tunjangan_pajak'       => $taxMethod === 'gross_up' ? $taxDecember : 0,
+            'pph21_refund'          => $taxRefund,
+            'tax_for_period'        => round($taxAnnual, 0),
+            'tax_already_paid'      => round($taxJanToNov, 0),
             'note'                  => 'Dihitung berdasarkan penghasilan sebenarnya setahun (bukan × 12)',
         ];
     }

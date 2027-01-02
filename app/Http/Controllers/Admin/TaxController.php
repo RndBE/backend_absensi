@@ -341,8 +341,9 @@ class TaxController extends Controller
         if ($periodMonth === 12) {
             $year = (int) substr($request->period, 0, 4);
             $prevDetails = PayrollRunDetail::whereHas('payrollRun', function ($q) use ($year) {
-                $q->whereYear('period', $year)
-                    ->whereMonth('period', '<=', 11)
+                // period berupa teks 'YYYY-MM'; whereYear/whereMonth tidak pernah cocok dengannya.
+                $q->where('period', 'like', $year.'-%')
+                    ->where('period', '<', $year.'-12')
                     ->where('status', '!=', 'draft');
             })->where('employee_id', $request->employee_id)->get();
 
@@ -352,7 +353,7 @@ class TaxController extends Controller
                 $brutoJanToNov += (float) $prevDetail->total_earning;
                 $prevComps = is_array($prevDetail->components) ? $prevDetail->components : json_decode($prevDetail->components, true) ?? [];
                 foreach ($prevComps as $prevComp) {
-                    if (str_contains($prevComp['name'] ?? '', 'PPh') && ($prevComp['type'] ?? '') === 'deduction') {
+                    if (stripos($prevComp['name'] ?? '', 'PPh') !== false && ($prevComp['type'] ?? '') === 'deduction') {
                         $taxJanToNov += (float) ($prevComp['amount'] ?? 0);
                     }
                 }
